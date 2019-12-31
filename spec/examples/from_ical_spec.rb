@@ -71,7 +71,7 @@ module IceCube
 
     it "should be able to parse a rule with a count date" do
       rule = IceCube::Rule.from_ical("FREQ=WEEKLY;COUNT=5")
-      expect(rule).to eq(IceCube::Rule.weekly.count(5))
+      expect(rule).to eq(IceCube::Rule.weekly(1, :monday).count(5))
     end
 
     it "should be able to parse a rule with an interval" do
@@ -82,6 +82,33 @@ module IceCube
     it "should be able to parse week start (WKST)" do
       rule = IceCube::Rule.from_ical("FREQ=WEEKLY;INTERVAL=2;WKST=MO")
       expect(rule).to eq(IceCube::Rule.weekly(2, :monday))
+    end
+
+    it "should start the week on Monday when WKST is not given (RFC 5545)" do
+      expect(IceCube::Rule.from_ical("FREQ=WEEKLY;INTERVAL=2").week_start).to eq(:monday)
+      expect(IceCube::Rule.from_ical("FREQ=WEEKLY;INTERVAL=2;WKST=SU").week_start).to eq(:sunday)
+    end
+
+    it "should keep a Saturday and the next Sunday in one week of a biweekly rule without WKST" do
+      schedule = IceCube::Schedule.from_ical <<~ICAL
+        DTSTART:20260103T100000Z
+        RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SA,SU
+      ICAL
+      expect(schedule.first(6)).to eq([
+        Time.utc(2026, 1, 3, 10), Time.utc(2026, 1, 4, 10),
+        Time.utc(2026, 1, 17, 10), Time.utc(2026, 1, 18, 10),
+        Time.utc(2026, 1, 31, 10), Time.utc(2026, 2, 1, 10)
+      ])
+    end
+
+    it "should pick BYSETPOS from Monday-to-Sunday weeks when WKST is not given" do
+      schedule = IceCube::Schedule.from_ical <<~ICAL
+        DTSTART:20260105T100000Z
+        RRULE:FREQ=WEEKLY;BYDAY=MO,SU;BYSETPOS=-1;COUNT=3
+      ICAL
+      expect(schedule.all_occurrences).to eq([
+        Time.utc(2026, 1, 11, 10), Time.utc(2026, 1, 18, 10), Time.utc(2026, 1, 25, 10)
+      ])
     end
 
     it "should be able to parse by_set_pos start (BYSETPOS)" do
@@ -473,7 +500,7 @@ module IceCube
         ICAL
         expect(schedule.start_time).to eq(Time.utc(2019, 1, 16))
         expect(schedule.duration).to eq(3600)
-        expect(schedule.recurrence_rules).to eq([IceCube::Rule.weekly.count(4)])
+        expect(schedule.recurrence_rules).to eq([IceCube::Rule.weekly(1, :monday).count(4)])
         expect(schedule.exception_times).to eq([Time.utc(2019, 1, 23)])
         expect(schedule.all_occurrences).to eq([
           Time.utc(2019, 1, 16), Time.utc(2019, 1, 18), Time.utc(2019, 1, 30), Time.utc(2019, 2, 6)
@@ -508,7 +535,7 @@ module IceCube
           END:VCALENDAR
         ICAL
         expect(schedule.start_time).to eq(Time.utc(2019, 1, 16))
-        expect(schedule.recurrence_rules).to eq([IceCube::Rule.weekly.count(2)])
+        expect(schedule.recurrence_rules).to eq([IceCube::Rule.weekly(1, :monday).count(2)])
         expect(schedule.all_occurrences).to eq([Time.utc(2019, 1, 16), Time.utc(2019, 1, 23)])
       end
 

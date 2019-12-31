@@ -274,6 +274,18 @@ describe IceCube, "to_ical" do
     expect(rule.to_ical).to eq("FREQ=WEEKLY;INTERVAL=#{interval};WKST=MO")
   end
 
+  [:sunday, :monday].each do |week_start|
+    it "should keep WKST=#{week_start.to_s.upcase[0..1]} of a weekly BYSETPOS rule through to_ical and from_ical" do
+      rule = IceCube::Rule.weekly(1, week_start).day(:monday, :sunday).by_set_pos(1)
+      expect(rule.to_ical).to include("WKST=#{week_start.to_s.upcase[0..1]}")
+
+      start_time = Time.utc(2026, 1, 7, 10)
+      schedule = IceCube::Schedule.new(start_time) { |s| s.add_recurrence_rule(rule) }
+      parsed = IceCube::Schedule.new(start_time) { |s| s.add_recurrence_rule(IceCube::Rule.from_ical(rule.to_ical)) }
+      expect(parsed.first(4)).to eq(schedule.first(4))
+    end
+  end
+
   it "should not repeat interval when updating rule" do
     rule = IceCube::Rule.weekly
     rule.interval(2)
