@@ -208,10 +208,25 @@ describe IceCube, "to_ical" do
     expect(schedule.duration).to eq(3600)
   end
 
-  it "should default to to_ical using UTC when there is no timezone info" do
+  it "should default to to_ical using a floating time for a system-local time" do
     time = Time.now
     schedule = IceCube::Schedule.new(time)
-    expect(schedule.to_ical).to eq("DTSTART:#{time.utc.strftime("%Y%m%dT%H%M%S")}Z") # converts local to UTC
+    expect(schedule.to_ical).to eq("DTSTART:#{time.strftime("%Y%m%dT%H%M%S")}")
+  end
+
+  it "should convert a fixed-offset time to UTC", system_time_zone: "America/New_York", expect_warnings: true do
+    schedule = IceCube::Schedule.new(Time.new(2013, 3, 8, 9, 0, 0, "+02:00"))
+    expect(schedule.to_ical).to eq("DTSTART:20130308T070000Z")
+  end
+
+  it "should keep the wall clock time of a system-local schedule across DST when round-tripped", system_time_zone: "America/New_York" do
+    schedule = IceCube::Schedule.new(Time.local(2013, 3, 8, 9, 0, 0))
+    schedule.add_recurrence_rule IceCube::Rule.daily
+    schedule.add_exception_time Time.local(2013, 3, 11, 9, 0, 0)
+    expect(schedule.to_ical).to eq("DTSTART:20130308T090000\nRRULE:FREQ=DAILY\nEXDATE:20130311T090000")
+    round_tripped = IceCube::Schedule.from_ical(schedule.to_ical)
+    expect(round_tripped.first(4)).to eq(schedule.first(4))
+    expect(round_tripped.first(4).map(&:hour)).to eq([9, 9, 9, 9])
   end
 
   it "should not have an rtime that duplicates start time" do
@@ -224,9 +239,9 @@ describe IceCube, "to_ical" do
   it "should be able to receive a to_ical in utc time" do
     time = Time.now
     schedule = IceCube::Schedule.new(time)
-    expect(schedule.to_ical).to eq("DTSTART:#{time.utc.strftime("%Y%m%dT%H%M%S")}Z") # converts local to UTC
-    expect(schedule.to_ical(false)).to eq("DTSTART:#{time.utc.strftime("%Y%m%dT%H%M%S")}Z") # still converts local to UTC
-    expect(schedule.to_ical(true)).to eq("DTSTART:#{time.utc.strftime("%Y%m%dT%H%M%S")}Z") # force UTC
+    expect(schedule.to_ical).to eq("DTSTART:#{time.strftime("%Y%m%dT%H%M%S")}") # floating local time
+    expect(schedule.to_ical(false)).to eq("DTSTART:#{time.strftime("%Y%m%dT%H%M%S")}") # still floating
+    expect(schedule.to_ical(true)).to eq("DTSTART:#{time.getutc.strftime("%Y%m%dT%H%M%S")}Z") # force UTC
   end
 
   it "should be able to serialize to ical with an until date" do
@@ -282,8 +297,8 @@ describe IceCube, "to_ical" do
       expect(round_tripped.first(4)).to eq(schedule.first(4))
     end
 
-    it "should warn only once per process for times with no zone info", expect_warnings: true do
-      schedule = IceCube::Schedule.new(Time.local(2010, 5, 10, 9, 0, 0))
+    it "should warn only once per process for fixed-offset times", system_time_zone: "America/New_York", expect_warnings: true do
+      schedule = IceCube::Schedule.new(Time.new(2010, 5, 10, 9, 0, 0, "+02:00"))
       warnings = capture_warnings do
         3.times { schedule.to_ical }
       end

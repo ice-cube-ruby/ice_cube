@@ -45,12 +45,28 @@ module IceCube
 
       if time.utc?
         ":#{IceCube::I18n.l(time, format: "%Y%m%dT%H%M%SZ")}" # utc time
+      elsif system_local?(time)
+        # A time in the system zone has no zone identifier to serialize, only
+        # an abbreviation. Write it as a floating time (RFC 5545 3.3.5, form
+        # 1), which parses back as system-local and so keeps its wall clock
+        # reading across DST transitions. Converting to UTC would pin it to
+        # the start time's offset.
+        ":#{IceCube::I18n.l(time, format: "%Y%m%dT%H%M%S")}" # floating local time
       else
-        # Convert to UTC as TZID=+xxxx format is not recognized by JS libraries
+        # A fixed offset never follows DST, so nothing is lost by converting
+        # to UTC. TZID=+xxxx format is not recognized by JS libraries.
         warn_missing_time_zone
         utc_time = time.dup.utc
         ":#{IceCube::I18n.l(utc_time, format: "%Y%m%dT%H%M%SZ")}" # converted to utc time
       end
+    end
+
+    # Whether a plain Time is in the system time zone, as opposed to carrying
+    # a fixed offset (eg. Time.new(2013, 3, 8, 9, 0, 0, "+02:00")). A fixed
+    # offset equal to the system zone's offset at that instant is taken to be
+    # system-local, as TimeUtil.restore_deserialized_offset does.
+    def self.system_local?(time)
+      time.utc_offset == time.getlocal.utc_offset
     end
 
     # RFC 5545 leaves the TZID registry unspecified but points implementers at
