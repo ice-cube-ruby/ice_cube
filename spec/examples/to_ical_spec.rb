@@ -289,6 +289,20 @@ describe IceCube, "to_ical" do
       expect(schedule.to_ical).to eq("DTSTART;TZID=America/New_York:20100510T090000")
     end
 
+    it "should serialize a time in the UTC zone in the Z form, without a TZID" do
+      Time.zone = "UTC"
+      schedule = IceCube::Schedule.new(Time.zone.local(2010, 5, 10, 9, 0, 0), end_time: Time.zone.local(2010, 5, 10, 10, 0, 0))
+      schedule.add_recurrence_time Time.zone.local(2010, 5, 11, 9, 0, 0)
+      schedule.add_exception_time Time.zone.local(2010, 5, 12, 9, 0, 0)
+      expect(schedule.to_ical).to eq("DTSTART:20100510T090000Z\nRDATE:20100511T090000Z\nEXDATE:20100512T090000Z\nDTEND:20100510T100000Z")
+    end
+
+    it "should keep the TZID for a zone that merely shares UTC's offset" do
+      Time.zone = "London"
+      schedule = IceCube::Schedule.new(Time.zone.local(2010, 1, 10, 9, 0, 0))
+      expect(schedule.to_ical).to eq("DTSTART;TZID=Europe/London:20100110T090000")
+    end
+
     it "should round-trip a schedule created from a Rails zone label" do
       Time.zone = "Eastern Time (US & Canada)"
       schedule = IceCube::Schedule.new(Time.zone.local(2013, 3, 8, 9, 0, 0))

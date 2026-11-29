@@ -36,15 +36,16 @@ module IceCube
     def self.ical_format(time, force_utc)
       time = time.dup.utc if force_utc
 
-      # Keep the time zone. strftime would serialize the abbreviated zone name
-      # (eg. EEST), which is not reversible, as the same abbreviation is shared
-      # by several zones. This would result in issues in parsing.
-      if time.respond_to?(:time_zone)
-        return ";TZID=#{tzid_for(time.time_zone)}:#{IceCube::I18n.l(time, format: "%Y%m%dT%H%M%S")}" # local time specified
-      end
-
+      # UTC is written in the "Z" form whether it is a plain Time or a
+      # TimeWithZone in the UTC zone (the Rails default), as every consumer
+      # understands it without needing a zone definition.
       if time.utc?
         ":#{IceCube::I18n.l(time, format: "%Y%m%dT%H%M%SZ")}" # utc time
+      elsif time.respond_to?(:time_zone)
+        # Keep the time zone. strftime would serialize the abbreviated zone name
+        # (eg. EEST), which is not reversible, as the same abbreviation is shared
+        # by several zones. This would result in issues in parsing.
+        ";TZID=#{tzid_for(time.time_zone)}:#{IceCube::I18n.l(time, format: "%Y%m%dT%H%M%S")}" # local time specified
       elsif system_local?(time)
         # A time in the system zone has no zone identifier to serialize, only
         # an abbreviation. Write it as a floating time (RFC 5545 3.3.5, form
