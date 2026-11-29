@@ -127,6 +127,11 @@ module IceCube
     def self.deserialize_time_with_zone(time_value, tzid)
       return deserialize_time(time_value) if tzid.nil? || tzid.empty?
 
+      if legacy_zone_abbreviation?(tzid)
+        warn_legacy_zone_abbreviation(tzid)
+        return deserialize_time(time_value)
+      end
+
       unless (zone = find_zone(tzid))
         reason = if zone_database_available?
           "unknown TZID #{tzid.inspect} (an IANA identifier such as \"America/New_York\" is expected)"
@@ -139,6 +144,32 @@ module IceCube
       end
 
       time_in_zone(time_value, zone) || deserialize_time(time_value)
+    end
+
+    # Earlier versions of ice_cube wrote the zone abbreviation into the TZID
+    # (eg. TZID=EST or TZID=CEST) and ignored it when parsing, reading the value
+    # as a system-local time. An abbreviation does not identify a zone: EST is
+    # shared by dozens of them, most of which observe DST. A few abbreviations
+    # are nonetheless IANA names in their own right (EST, MST, HST and GMT are
+    # fixed offsets; CET, EET, WET and MET follow EU rules), so resolving them
+    # would move a stored schedule onto different DST rules, and only if it
+    # happened to be saved in winter. Keep reading all of them as before.
+    LEGACY_ZONE_ABBREVIATION = /\A(?:[A-Z]{2,5}|[+-]\d{2,4})\z/
+
+    def self.legacy_zone_abbreviation?(tzid)
+      tzid != "UTC" && LEGACY_ZONE_ABBREVIATION.match?(tzid)
+    end
+
+    # Once per process: a stored schedule repeats its TZID on every DTSTART,
+    # RDATE and EXDATE, and reading it as system-local is only correct when the
+    # system zone is the zone the schedule was written in.
+    def self.warn_legacy_zone_abbreviation(tzid)
+      return if @legacy_zone_abbreviation_warned
+
+      @legacy_zone_abbreviation_warned = true
+      warn "IceCube: TZID #{tzid.inspect} is a zone abbreviation, which does not " \
+           "identify a time zone; parsing it as a system-local time. to_ical no " \
+           "longer writes abbreviations, so serialize the schedule again to replace it."
     end
 
     # Whether any time zone database ice_cube knows how to use is loaded.

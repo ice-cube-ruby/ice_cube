@@ -514,6 +514,59 @@ module IceCube
       end
     end
 
+    describe "legacy zone abbreviations" do
+      # Earlier versions serialized the zone abbreviation as the TZID and
+      # ignored it on parse, so those strings are system-local times.
+      before { IceCube::TimeUtil.instance_variable_set(:@legacy_zone_abbreviation_warned, false) }
+
+      %w[EST EDT].each do |abbreviation|
+        it "should read TZID=#{abbreviation} as a system-local time that follows DST", system_time_zone: "America/New_York", expect_warnings: true do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=#{abbreviation}:20130101T090000\nRRULE:FREQ=DAILY"
+          expect(schedule.start_time).to eq(Time.local(2013, 1, 1, 9, 0, 0))
+          expect(schedule.next_occurrence(Time.local(2013, 7, 1))).to eq(Time.local(2013, 7, 1, 9, 0, 0))
+        end
+      end
+
+      it "should not resolve an abbreviation that is also an IANA zone name", system_time_zone: "Africa/Algiers", expect_warnings: true do
+        # Algiers is on CET all year; the IANA "CET" zone observes EU DST.
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=CET:20130101T090000\nRRULE:FREQ=DAILY"
+        expect(schedule.start_time).to eq(Time.local(2013, 1, 1, 9, 0, 0))
+        expect(schedule.next_occurrence(Time.local(2013, 7, 1))).to eq(Time.local(2013, 7, 1, 9, 0, 0))
+      end
+
+      it "should read a numeric abbreviation as a system-local time", system_time_zone: "America/Sao_Paulo", expect_warnings: true do
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=-03:20130101T090000"
+        expect(schedule.start_time).to eq(Time.local(2013, 1, 1, 9, 0, 0))
+      end
+
+      it "should warn once per process that an abbreviation was ignored", expect_warnings: true do
+        warnings = capture_warnings do
+          IceCube::Schedule.from_ical "DTSTART;TZID=EST:20130101T090000\nEXDATE;TZID=EST:20130102T090000\nEXDATE;TZID=EDT:20130703T090000"
+          IceCube::Schedule.from_ical "DTSTART;TZID=CEST:20130701T090000"
+        end
+        expect(warnings.scan("is a zone abbreviation").size).to eq(1)
+        expect(warnings).to match(/TZID "EST" is a zone abbreviation/)
+      end
+
+      it "should not warn for TZID=UTC or an IANA identifier" do
+        warnings = capture_warnings do
+          IceCube::Schedule.from_ical "DTSTART;TZID=UTC:20130101T090000"
+          IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20130101T090000"
+        end
+        expect(warnings).to be_empty
+      end
+
+      it "should still resolve TZID=UTC", system_time_zone: "America/New_York" do
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=UTC:20130101T090000"
+        expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 9, 0, 0))
+      end
+
+      it "should still resolve an IANA identifier that is not an abbreviation", system_time_zone: "UTC" do
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=EST5EDT:20130701T090000"
+        expect(schedule.start_time).to eq(Time.utc(2013, 7, 1, 13, 0, 0))
+      end
+    end
+
     describe "ActiveSupport time zone labels" do
       # Serialization emits IANA identifiers, but ActiveSupport names its zones
       # with its own labels, and earlier versions wrote those into the TZID.
