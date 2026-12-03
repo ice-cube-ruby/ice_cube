@@ -7,6 +7,10 @@ module IceCube
           raise ArgumentError, "expecting Integer value for hour, got #{hour.inspect}"
         end
 
+        unless hour.between?(-24, 23)
+          raise ArgumentError, "expecting hour between -24 and 23, got #{hour.inspect}"
+        end
+
         verify_alignment(hour, :hour, :hour_of_day) { |error| raise error }
 
         validations_for(:hour_of_day) << Validation.new(hour)
