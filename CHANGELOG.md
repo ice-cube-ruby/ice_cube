@@ -14,10 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added backwards compatibility for Ruby 2.6+ by replacing anonymous block arguments with explicit block parameters and adding Rails/Ruby version compatibility exclusions in CI test matrix. ([#562](https://github.com/ice-cube-ruby/ice_cube/pull/562)) by [@scpike](https://github.com/scpike)
 
 ### Deprecated
-- `IceCube::TimeUtil.hash(time)` is deprecated in favour of `IceCube::TimeUtil.time_hash(time)`. ([#574](https://github.com/ice-cube-ruby/ice_cube/issues/574))
+- `IceCube::TimeUtil.hash(time)` is deprecated in favour of `IceCube::TimeUtil.time_hash(time)`. ([#577](https://github.com/ice-cube-ruby/ice_cube/pull/577)) by [@pacso](https://github.com/pacso)
 
 ### Fixed
-- `IceCube::TimeUtil.hash` no longer shadows `Module#hash`, so the module can be hashed, used as a `Hash` key or added to a `Set` again. ([#574](https://github.com/ice-cube-ruby/ice_cube/issues/574))
+- `IceCube::TimeUtil.hash` no longer shadows `Module#hash`, so the module can be hashed, used as a `Hash` key or added to a `Set` again. ([#577](https://github.com/ice-cube-ruby/ice_cube/pull/577)) by [@pacso](https://github.com/pacso)
 - Adding, checking and enumerating exception times no longer slows down quadratically with the number of exception times. ([#572](https://github.com/ice-cube-ruby/ice_cube/pull/572)) by [@xulkrnan](https://github.com/xulkrnan)
 
 ## [0.17.0] - 2024-07-18
