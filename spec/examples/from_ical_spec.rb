@@ -463,6 +463,8 @@ module IceCube
     end
 
     describe "TZID parameter handling" do
+      before { IceCube::TimeUtil.instance_variable_set(:@unresolved_zones_warned, nil) }
+
       it "should read TZID when it is not the first parameter" do
         schedule = IceCube::Schedule.from_ical "DTSTART;VALUE=DATE-TIME;TZID=America/New_York:20130101T090000"
         expect(schedule.start_time.utc_offset).to eq(-5 * 3600)
@@ -499,6 +501,30 @@ module IceCube
         expect(schedule.start_time).to eq(Time.parse("20130101T090000"))
       end
 
+      it "should warn once for each unknown TZID, not once for each time", expect_warnings: true do
+        ical = <<-ICAL.gsub(/^\s*/, "")
+          DTSTART;TZID=Eastern Standard Time:20130101T090000
+          DTEND;TZID=Eastern Standard Time:20130101T100000
+          RRULE:FREQ=DAILY
+          EXDATE;TZID=Eastern Standard Time:20130102T090000,20130103T090000
+          EXDATE;TZID=Eastern Standard Time:20130104T090000
+          RDATE;TZID=Not/AZone:20130201T120000
+        ICAL
+        warnings = capture_warnings do
+          2.times { IceCube::Schedule.from_ical(ical) }
+        end
+        expect(warnings.scan('unknown TZID "Eastern Standard Time"').size).to eq(1)
+        expect(warnings.scan('unknown TZID "Not/AZone"').size).to eq(1)
+      end
+
+      it "should stop warning about new unknown TZIDs after a fixed number", expect_warnings: true do
+        limit = IceCube::TimeUtil::UNRESOLVED_ZONE_WARNING_LIMIT
+        warnings = capture_warnings do
+          (limit + 5).times { |i| IceCube::Schedule.from_ical "DTSTART;TZID=Not/AZone#{i}:20130101T090000" }
+        end
+        expect(warnings.scan("unknown TZID").size).to eq(limit)
+      end
+
       it "should not fall back to the system zone when the zone fails to place the time" do
         zone = double("zone")
         allow(zone).to receive(:parse).and_raise(RuntimeError, "zone failure")
@@ -517,9 +543,9 @@ module IceCube
 
         schedule = nil
         warnings = capture_warnings do
-          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20130101T090000"
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20130101T090000\nEXDATE;TZID=Europe/London:20130102T090000"
         end
-        expect(warnings).to match(/without a time zone database/)
+        expect(warnings.scan("without a time zone database").size).to eq(1)
         expect(schedule.start_time).to eq(Time.parse("20130101T090000"))
       end
     end

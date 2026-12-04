@@ -133,17 +133,32 @@ module IceCube
       end
 
       unless (zone = find_zone(tzid))
-        reason = if zone_database_available?
-          "unknown TZID #{tzid.inspect} (an IANA identifier such as \"America/New_York\" is expected)"
-        else
-          "cannot resolve TZID #{tzid.inspect} without a time zone database (require \"active_support/time\" or \"tzinfo\")"
-        end
-        warn "IceCube: #{reason}; parsing #{time_value.to_s.strip.inspect} " \
-             "without a time zone at: #{caller(1..1).first}"
+        warn_unresolved_zone(tzid, caller(1..1).first)
         return deserialize_time(time_value)
       end
 
       time_in_zone(time_value, zone) || deserialize_time(time_value)
+    end
+
+    UNRESOLVED_ZONE_WARNING_LIMIT = 100
+
+    # A schedule repeats its TZID on DTSTART, DTEND and every RDATE and EXDATE,
+    # and is typically parsed again on each load, so warn once per process for
+    # each TZID rather than once per value. Without a zone database no TZID can
+    # be resolved, which is worth saying only once. The identifiers come from
+    # the input, so stop keeping track of them after a fixed number.
+    def self.warn_unresolved_zone(tzid, location)
+      key = zone_database_available? ? tzid : :no_zone_database
+      warned = (@unresolved_zones_warned ||= {})
+      return if warned[key] || warned.size >= UNRESOLVED_ZONE_WARNING_LIMIT
+
+      warned[key] = true
+      reason = if zone_database_available?
+        "unknown TZID #{tzid.inspect} (an IANA identifier such as \"America/New_York\" is expected)"
+      else
+        "cannot resolve TZID #{tzid.inspect} without a time zone database (require \"active_support/time\" or \"tzinfo\")"
+      end
+      warn "IceCube: #{reason}; parsing its times without a time zone at: #{location}"
     end
 
     # Earlier versions of ice_cube wrote the zone abbreviation into the TZID
