@@ -499,6 +499,16 @@ module IceCube
         expect(schedule.start_time).to eq(Time.parse("20130101T090000"))
       end
 
+      it "should not fall back to the system zone when the zone fails to place the time" do
+        zone = double("zone")
+        allow(zone).to receive(:parse).and_raise(RuntimeError, "zone failure")
+        allow(TimeUtil).to receive(:find_zone).and_return(zone)
+
+        expect {
+          IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20130101T090000"
+        }.to raise_error(RuntimeError, "zone failure")
+      end
+
       it "should not raise when a time zone database is unavailable" do
         # ice_cube has no runtime dependency on ActiveSupport or TZInfo, so a
         # TZID must degrade rather than blow up when neither is loaded.
@@ -544,6 +554,37 @@ module IceCube
           expect(schedule.start_time).to eq(Time.local(2013, 7, 31, 14, 30, 0))
           expect(schedule.start_time.zone).to eq("MDT")
         end
+      end
+
+      context "around a DST transition in the named zone", system_time_zone: "UTC", expect_warnings: true do
+        it "should read a wall clock time that occurs twice as its first occurrence" do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20131103T013000"
+          expect(schedule.start_time).to eq(Time.utc(2013, 11, 3, 5, 30, 0))
+          expect(schedule.start_time.utc_offset).to eq(-4 * 3600)
+        end
+
+        it "should read a wall clock time that does not exist with the offset before the gap" do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20130310T023000"
+          expect(schedule.start_time).to eq(Time.utc(2013, 3, 10, 7, 30, 0))
+          expect(schedule.start_time.utc_offset).to eq(-4 * 3600)
+        end
+
+        it "should handle a gap that is not an hour long" do
+          # Lord Howe Island moves its clocks by half an hour: 02:00 -> 02:30.
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Australia/Lord_Howe:20131006T021500"
+          expect(schedule.start_time).to eq(Time.utc(2013, 10, 5, 15, 45, 0))
+        end
+      end
+
+      it "should not shift a time that falls in the system zone's DST gap", system_time_zone: "America/New_York", expect_warnings: true do
+        # 02:30 on 10 March 2013 does not exist in New York, but does in London.
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Europe/London:20130310T023000"
+        expect(schedule.start_time).to eq(Time.utc(2013, 3, 10, 2, 30, 0))
+      end
+
+      it "should read a date-only value as midnight in the named zone", system_time_zone: "America/New_York", expect_warnings: true do
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Europe/London:20130701"
+        expect(schedule.start_time).to eq(Time.utc(2013, 6, 30, 23, 0, 0))
       end
 
       it "should keep a fixed offset when the system zone only shares the offset", system_time_zone: "America/Denver", expect_warnings: true do

@@ -194,8 +194,10 @@ module IceCube
 
     # Interpret an iCalendar date-time string as a wall clock reading in +zone+.
     # A trailing "Z" marks the value as UTC, in which case it is converted into
-    # the zone rather than read as local time. Returns nil if the value cannot
-    # be interpreted, leaving the caller to fall back.
+    # the zone rather than read as local time. Returns nil if the value holds
+    # no date, leaving the caller to fall back. Errors are not rescued here: a
+    # value that cannot be placed in its zone must not quietly be read in the
+    # system zone instead.
     def self.time_in_zone(time_value, zone)
       time_value = time_value.to_s.strip
       if zone.respond_to?(:parse) # ActiveSupport::TimeZone
@@ -203,8 +205,6 @@ module IceCube
       else # TZInfo::Timezone
         time_in_tzinfo_zone(time_value, zone)
       end
-    rescue
-      nil
     end
 
     # Without ActiveSupport a plain Time can only follow the DST rules of the
@@ -220,17 +220,34 @@ module IceCube
     # system-local time and would relocate every occurrence into the system
     # zone, so flatten it to a plain Time carrying just the offset.
     def self.time_in_tzinfo_zone(time_value, zone)
-      time = Time.parse(time_value)
-      utc = time_value.end_with?("Z")
-      local = if utc
-        zone.utc_to_local(time)
-      else
-        zone.local_time(*CLOCK_VALUES.map { |unit| time.public_send(unit) })
-      end
-      return time.getlocal if system_zone_matches?(zone, local)
+      # Read the wall clock fields without going through Time.parse, which
+      # would interpret them in the system zone first and shift a reading that
+      # falls in one of the system zone's own DST gaps.
+      parts = Date._parse(time_value)
+      return unless parts[:year] && parts[:mon] && parts[:mday]
+
+      wall_clock = Time.utc(*parts.values_at(:year, :mon, :mday, :hour, :min, :sec).map(&:to_i))
+      time = wall_clock - (parts[:offset] || tzinfo_offset_for_local(zone, wall_clock))
+      return time.getlocal if system_zone_matches?(zone, time)
 
       warn_tzinfo_dst_limitation
-      Time.new(local.year, local.month, local.day, local.hour, local.min, local.sec, local.utc_offset)
+      time.getlocal(zone.period_for_utc(time).utc_total_offset)
+    end
+
+    # The UTC offset in force in +zone+ for a wall clock reading, given as a
+    # UTC Time carrying that reading. A reading can occur twice or not at all
+    # around a DST transition, and RFC 5545 (section 3.3.5) settles both: one
+    # that occurs twice is its first occurrence, and one that does not exist is
+    # read with the offset in force before the gap. ActiveSupport does the same.
+    def self.tzinfo_offset_for_local(zone, wall_clock)
+      zone.period_for_local(wall_clock, true) { |periods| periods.first }.utc_total_offset
+    rescue TZInfo::PeriodNotFound
+      # Read as UTC the reading is within a day of the transition, so the
+      # offset there is the one before or after the gap; stepping back by it
+      # lands on the other side. The clocks went forward, so the offset before
+      # the gap is the smaller of the two.
+      nearby = zone.period_for_utc(wall_clock).utc_total_offset
+      [nearby, zone.period_for_utc(wall_clock - nearby).utc_total_offset].min
     end
 
     SYSTEM_ZONE_PROBE_MONTHS = (-12..24)
