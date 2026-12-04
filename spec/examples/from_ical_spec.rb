@@ -482,7 +482,12 @@ module IceCube
       end
 
       it "should not split the value on a colon inside a quoted parameter" do
-        schedule = IceCube::Schedule.from_ical %(DTSTART;TZID="Etc/GMT+5":20130101T090000)
+        schedule = IceCube::Schedule.from_ical %(DTSTART;X-NOTE="a:b";TZID=America/New_York:20130101T090000)
+        expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 14, 0, 0))
+      end
+
+      it "should not split the parameters on a semicolon inside a quoted parameter" do
+        schedule = IceCube::Schedule.from_ical %(DTSTART;X-NOTE="a;TZID=Europe/London";TZID=America/New_York:20130101T090000)
         expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 14, 0, 0))
       end
 
