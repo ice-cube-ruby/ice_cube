@@ -142,5 +142,24 @@ module IceCube
         expect([TimeUtil, TimeUtil].uniq).to eq [TimeUtil]
       end
     end
+
+    describe :time_hash do
+      let(:time) { Time.utc(2014, 7, 8, 12, 34, 56) }
+
+      it "is equal for equal times" do
+        expect(TimeUtil.time_hash(time)).to eq TimeUtil.time_hash(time.dup)
+      end
+
+      it "differs for the same instant at a different UTC offset" do
+        expect(TimeUtil.time_hash(time)).not_to eq TimeUtil.time_hash(time.getlocal("+02:00"))
+      end
+
+      it "is still available as hash(time), with a deprecation warning", expect_warnings: true do
+        result = nil
+        warnings = capture_warnings { result = TimeUtil.hash(time) }
+        expect(result).to eq TimeUtil.time_hash(time)
+        expect(warnings).to match(/TimeUtil\.hash\(time\) is deprecated \(use time_hash\)/)
+      end
+    end
   end
 end

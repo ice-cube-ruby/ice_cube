@@ -396,7 +396,7 @@ module IceCube
 
     def hash
       [
-        TimeUtil.hash(start_time), duration,
+        TimeUtil.time_hash(start_time), duration,
         *@all_recurrence_rules.map(&:hash).sort!,
         *@all_exception_rules.map(&:hash).sort!
       ].hash
