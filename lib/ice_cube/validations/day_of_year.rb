@@ -5,6 +5,9 @@ module IceCube
         unless day.is_a?(Integer)
           raise ArgumentError, "expecting Integer value for day, got #{day.inspect}"
         end
+        if day.zero? || day.abs > 366
+          raise ArgumentError, "expecting day between 1 and 366 or -366 and -1, got #{day.inspect}"
+        end
         validations_for(:day_of_year) << Validation.new(day)
       end
       clobber_base_validations(:month, :day, :wday)
