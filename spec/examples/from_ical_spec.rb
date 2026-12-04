@@ -514,6 +514,57 @@ module IceCube
       end
     end
 
+    describe "TZID resolved by TZInfo, without ActiveSupport" do
+      before do
+        IceCube::TimeUtil.instance_variable_set(:@tzinfo_dst_warned, false)
+        allow(TimeUtil).to receive(:find_zone) { |tzid| TZInfo::Timezone.get(tzid) }
+      end
+
+      let(:ical) do
+        <<-ICAL.gsub(/^\s*/, "")
+          DTSTART;TZID=America/Denver:20130731T143000
+          RRULE:FREQ=WEEKLY
+          EXDATE;TZID=America/Denver:20131218T143000
+        ICAL
+      end
+
+      context "when the TZID is the system zone", system_time_zone: "America/Denver" do
+        it "should parse a system-local time that follows DST, without warning" do
+          schedule = nil
+          warnings = capture_warnings { schedule = IceCube::Schedule.from_ical(ical) }
+          expect(warnings).to be_empty
+          expect(schedule.start_time).to eq(Time.local(2013, 7, 31, 14, 30, 0))
+          expect(schedule.start_time.zone).to eq("MDT")
+          december = schedule.occurrences_between(Time.local(2013, 12, 1), Time.local(2013, 12, 31))
+          expect(december).to eq([4, 11, 25].map { |day| Time.local(2013, 12, day, 14, 30, 0) })
+        end
+
+        it "should convert a UTC value into the system zone" do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/Denver:20130731T203000Z"
+          expect(schedule.start_time).to eq(Time.local(2013, 7, 31, 14, 30, 0))
+          expect(schedule.start_time.zone).to eq("MDT")
+        end
+      end
+
+      it "should keep a fixed offset when the system zone only shares the offset", system_time_zone: "America/Denver", expect_warnings: true do
+        # Phoenix and Denver are both on -07:00 in January, but Phoenix has no DST.
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/Phoenix:20130131T143000\nRRULE:FREQ=WEEKLY"
+        expect(schedule.start_time.zone).to be_nil
+        july = schedule.next_occurrence(Time.utc(2013, 7, 1))
+        expect(july).to eq(Time.utc(2013, 7, 4, 21, 30, 0))
+      end
+
+      it "should keep a fixed offset and warn when the TZID is not the system zone", system_time_zone: "America/Denver", expect_warnings: true do
+        schedule = nil
+        warnings = capture_warnings do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Europe/London:20130731T143000"
+        end
+        expect(warnings).to match(/resolving TZID with TZInfo/)
+        expect(schedule.start_time).to eq(Time.utc(2013, 7, 31, 13, 30, 0))
+        expect(schedule.start_time.utc_offset).to eq(3600)
+      end
+    end
+
     describe "legacy zone abbreviations" do
       # Earlier versions serialized the zone abbreviation as the TZID and
       # ignored it on parse, so those strings are system-local times.

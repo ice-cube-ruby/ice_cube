@@ -207,22 +207,52 @@ module IceCube
       nil
     end
 
-    # TZInfo gives the correct offset for the instant, but only ActiveSupport
-    # zones survive as a zone on the Time object, so occurrences after a DST
-    # transition keep the start time's offset rather than following the zone.
-    # Note that TZInfo returns a TimeWithOffset whose #zone is an abbreviation
-    # (eg. "EST"); match_zone treats that as a system-local time and would
-    # relocate every occurrence into the system zone, so flatten it to a plain
-    # Time carrying just the offset.
+    # Without ActiveSupport a plain Time can only follow the DST rules of the
+    # system zone. When the TZID names the system zone, parse the value as a
+    # system-local time, which is what happened before TZIDs were read and
+    # keeps the schedule on its wall clock time all year.
+    #
+    # For any other zone TZInfo gives the correct offset for the instant, but
+    # only ActiveSupport zones survive as a zone on the Time object, so
+    # occurrences after a DST transition keep the start time's offset rather
+    # than following the zone. Note that TZInfo returns a TimeWithOffset whose
+    # #zone is an abbreviation (eg. "EST"); match_zone treats that as a
+    # system-local time and would relocate every occurrence into the system
+    # zone, so flatten it to a plain Time carrying just the offset.
     def self.time_in_tzinfo_zone(time_value, zone)
       time = Time.parse(time_value)
-      local = if time_value.end_with?("Z")
+      utc = time_value.end_with?("Z")
+      local = if utc
         zone.utc_to_local(time)
       else
         zone.local_time(*CLOCK_VALUES.map { |unit| time.public_send(unit) })
       end
+      return time.getlocal if system_zone_matches?(zone, local)
+
       warn_tzinfo_dst_limitation
       Time.new(local.year, local.month, local.day, local.hour, local.min, local.sec, local.utc_offset)
+    end
+
+    SYSTEM_ZONE_PROBE_MONTHS = (-12..24)
+    SYSTEM_ZONE_PROBE_STEP = 30 * ONE_DAY
+
+    # Whether the system zone keeps the same time as +zone+ around +time+. The
+    # system zone has no reliable name to compare (TZ is often unset), so
+    # compare UTC offsets instead: at monthly intervals from a year before to
+    # two years after, which catches a zone that observes DST when the other
+    # does not, and on either side of each of the zone's own transitions in
+    # that period, which catches rules that change on different dates.
+    def self.system_zone_matches?(zone, time)
+      at = time.to_i
+      from = at + SYSTEM_ZONE_PROBE_MONTHS.first * SYSTEM_ZONE_PROBE_STEP
+      to = at + SYSTEM_ZONE_PROBE_MONTHS.last * SYSTEM_ZONE_PROBE_STEP
+      probes = SYSTEM_ZONE_PROBE_MONTHS.map { |month| at + month * SYSTEM_ZONE_PROBE_STEP }
+      zone.transitions_up_to(Time.at(to).utc, Time.at(from).utc).each do |transition|
+        probes << transition.at.to_i - 1 << transition.at.to_i
+      end
+      probes.all? do |probe|
+        zone.period_for_utc(Time.at(probe).utc).utc_total_offset == Time.at(probe).utc_offset
+      end
     end
 
     # Once per process: this caveat applies to every TZID parsed this way.
