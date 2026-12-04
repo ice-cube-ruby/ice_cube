@@ -703,9 +703,14 @@ module IceCube
         expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 9, 0, 0))
       end
 
-      it "should still resolve an IANA identifier that is not an abbreviation", system_time_zone: "UTC" do
-        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=EST5EDT:20130701T090000"
-        expect(schedule.start_time).to eq(Time.utc(2013, 7, 1, 13, 0, 0))
+      it "should treat only abbreviation-shaped TZIDs as legacy" do
+        # Checked directly rather than by parsing, as slash-less IANA names such
+        # as EST5EDT are missing from some systems' zone databases.
+        legacy = %w[EST EDT CEST GMT NZDT -03 +0530]
+        expect(legacy.select { |tzid| TimeUtil.legacy_zone_abbreviation?(tzid) }).to eq(legacy)
+
+        current = ["UTC", "EST5EDT", "Japan", "America/New_York", "Etc/GMT+5", "Eastern Time (US & Canada)"]
+        expect(current.reject { |tzid| TimeUtil.legacy_zone_abbreviation?(tzid) }).to eq(current)
       end
     end
 
