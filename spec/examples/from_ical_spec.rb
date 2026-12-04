@@ -486,10 +486,29 @@ module IceCube
         expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 14, 0, 0))
       end
 
-      it "should ignore a line with no value at all" do
+      it "should ignore a line with no value when it is not a property that is read" do
+        schedule = IceCube::Schedule.from_ical "BEGIN:VEVENT\nDTSTART;TZID=America/New_York:20130101T090000\nEND"
+        expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 14, 0, 0))
+      end
+
+      %w[DTSTART DTEND RDATE EXDATE RRULE].each do |property|
+        it "should raise for a #{property} line with no value" do
+          expect {
+            IceCube::Schedule.from_ical "DTSTART:20130101T090000Z\n#{property}"
+          }.to raise_error(ArgumentError, /#{property} has no value/)
+        end
+      end
+
+      it "should raise for an RRULE with an empty value" do
         expect {
-          IceCube::Schedule.from_ical "BEGIN:VEVENT\nDTSTART;TZID=America/New_York:20130101T090000\nEND"
-        }.not_to raise_error
+          IceCube::Schedule.from_ical "DTSTART:20130101T090000Z\nRRULE:"
+        }.to raise_error(ArgumentError, "empty ical rule")
+      end
+
+      it "should raise rather than drop a line whose quoted parameter is never closed" do
+        expect {
+          IceCube::Schedule.from_ical %(DTSTART;TZID="America/New_York:20130101T090000\nRRULE:FREQ=DAILY)
+        }.to raise_error(ArgumentError, /DTSTART has no value/)
       end
 
       it "should fall back to zone-less parsing and warn for an unknown TZID", expect_warnings: true do

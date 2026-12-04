@@ -1,5 +1,8 @@
 module IceCube
   class IcalParser
+    # The properties schedule_from_ical reads a value from.
+    VALUE_PROPERTIES = %w[DTSTART DTEND RDATE EXDATE RRULE].freeze
+
     def self.schedule_from_ical(ical_string, options = {})
       data = {}
 
@@ -15,9 +18,17 @@ module IceCube
 
       lines.each do |line|
         (name_and_params, value) = split_content_line(line)
-        next if value.nil?
-
         (property, *params) = split_unquoted(name_and_params, ";")
+        property = property.strip
+
+        # A line with no value is skipped when it is not one we read (a stray
+        # END, say), but not when it should have set part of the schedule: a
+        # dropped DTSTART would silently leave the schedule starting now.
+        if value.nil?
+          next unless VALUE_PROPERTIES.include?(property)
+          raise ArgumentError, "iCal property #{property} has no value: #{line.strip.inspect}"
+        end
+
         tzid = tzid_from_params(params)
 
         case property
@@ -86,7 +97,7 @@ module IceCube
     end
 
     def self.rule_from_ical(ical)
-      raise ArgumentError, "empty ical rule" if ical.nil?
+      raise ArgumentError, "empty ical rule" if ical.nil? || ical.strip.empty?
 
       validations = {}
       params = {validations: validations, interval: 1}
