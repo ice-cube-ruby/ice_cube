@@ -158,7 +158,7 @@ module IceCube
         result = nil
         warnings = capture_warnings { result = TimeUtil.hash(time) }
         expect(result).to eq TimeUtil.time_hash(time)
-        expect(warnings).to match(/TimeUtil\.hash\(time\) is deprecated \(use time_hash\)/)
+        expect(warnings).to match(/TimeUtil\.hash\(time\) is deprecated \(use TimeUtil\.time_hash\)/)
       end
     end
   end

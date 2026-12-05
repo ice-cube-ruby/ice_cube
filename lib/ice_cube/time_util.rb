@@ -309,7 +309,7 @@ module IceCube
     # hash, so that TimeUtil behaves like any other object (e.g. as a Hash key)
     def self.hash(*args)
       return super() if args.empty?
-      warn "IceCube: TimeUtil.hash(time) is deprecated (use time_hash)", caller(1..1).first
+      warn "IceCube: TimeUtil.hash(time) is deprecated (use TimeUtil.time_hash)", caller(1..1).first
       time_hash(*args)
     end
 
