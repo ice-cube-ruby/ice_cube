@@ -301,8 +301,16 @@ module IceCube
     # Ruby provides a Time#hash method, but it fails to account for UTC
     # offset (so the current date may be different) or DST rules (so the
     # hour may be wrong for different schedule occurrences)
-    def self.hash(time)
+    def self.time_hash(time)
       [time, time.utc_offset, time.zone].hash
+    end
+
+    # Deprecated: use time_hash. With no arguments this is the module's own
+    # hash, so that TimeUtil behaves like any other object (e.g. as a Hash key)
+    def self.hash(*args)
+      return super() if args.empty?
+      warn "IceCube: TimeUtil.hash(time) is deprecated (use TimeUtil.time_hash)", caller(1..1).first
+      time_hash(*args)
     end
 
     # Check the deserialized time offset string against actual local time
