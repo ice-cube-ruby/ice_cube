@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [UNRELEASED]
+## [0.18.0] - 2026-12-05
 ### Added
 - Support for BYSETPOS with all rule frequencies (yearly, monthly, weekly, daily, hourly, minutely, secondly). ([#449](https://github.com/ice-cube-ruby/ice_cube/pull/449)) by [@nehresma](https://github.com/nehresma) and [@NicolasMarlier](https://github.com/NicolasMarlier)
 
@@ -345,7 +345,9 @@ NOTE: the commit for the _v0.13.0_ release tag incorrectly says _Release 0.13.1_
 ### Fixed
 - Fixed next occurrence to work on never-ending schedules ([#11](https://github.com/seejohnrun/ice_cube/pull/11))
 
-[Unreleased]: https://github.com/seejohnrun/ice_cube/compare/v0.16.4...HEAD
+[Unreleased]: https://github.com/ice-cube-ruby/ice_cube/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/ice-cube-ruby/ice_cube/compare/v0.17.0...v0.18.0
+[0.17.0]: https://github.com/ice-cube-ruby/ice_cube/compare/v0.16.4...v0.17.0
 [0.16.4]: https://github.com/seejohnrun/ice_cube/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/seejohnrun/ice_cube/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/seejohnrun/ice_cube/compare/v0.16.1...v0.16.2
