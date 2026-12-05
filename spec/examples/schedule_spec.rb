@@ -792,6 +792,73 @@ describe IceCube::Schedule do
     end
   end
 
+  describe "bounded exception rules" do
+    let(:start) { Time.utc(2026, 1, 1) }
+
+    it "continues after an inclusive until boundary and applies later exceptions" do
+      schedule = IceCube::Schedule.new(start)
+      schedule.rrule IceCube::Rule.daily.count(6)
+      schedule.exrule IceCube::Rule.daily.until(start + ONE_DAY)
+      schedule.exrule IceCube::Rule.daily(3)
+      expect(schedule.all_occurrences).to eq([2, 4, 5].map { |d| start + d * ONE_DAY })
+    end
+
+    it "counts exception occurrences independently of sparse inclusions and explicit exclusions" do
+      schedule = IceCube::Schedule.new(start)
+      schedule.rrule IceCube::Rule.daily(2).count(4)
+      schedule.extime start
+      schedule.exrule IceCube::Rule.daily.count(3)
+      expected = [4, 6].map { |d| start + d * ONE_DAY }
+      expect(schedule.all_occurrences).to eq(expected)
+      expect(schedule.occurrences_between(start + 2 * ONE_DAY, expected.last)).to eq(expected)
+      expect(schedule.all_occurrences).to eq(expected)
+    end
+
+    it "keeps overlapping counted exception rules independent of their evaluation order" do
+      schedule = IceCube::Schedule.new(start)
+      schedule.rrule IceCube::Rule.daily.count(6)
+      schedule.exrule IceCube::Rule.daily.count(2)
+      schedule.exrule IceCube::Rule.daily(2).count(2)
+      expect(schedule.all_occurrences).to eq([3, 4, 5].map { |d| start + d * ONE_DAY })
+    end
+
+    it "isolates a shared exception rule across schedules enumerated in turn" do
+      exception = IceCube::Rule.daily.count(2)
+      left, right = [start, start + ONE_DAY].map do |origin|
+        schedule = IceCube::Schedule.new(origin)
+        schedule.rrule IceCube::Rule.daily.count(5)
+        schedule.exrule exception
+        schedule.all_occurrences_enumerator
+      end
+      expect(left.next).to eq(start + 2 * ONE_DAY)
+      expect(right.next).to eq(start + 3 * ONE_DAY)
+      expect(left.next).to eq(start + 3 * ONE_DAY)
+      expect(right.next).to eq(start + 4 * ONE_DAY)
+    end
+
+    it "matches counted exceptions by whole second for fractional recurrence times" do
+      schedule = IceCube::Schedule.new(start)
+      [1.75, 2.25, 4.25].each { |offset| schedule.rtime start + offset }
+      schedule.exrule IceCube::Rule.secondly(2).count(2)
+      expect(schedule.all_occurrences).to eq([start + 1.75, start + 4.25])
+    end
+
+    it "checks a duration at a time after the counted exceptions end" do
+      schedule = IceCube::Schedule.new(start, duration: ONE_HOUR)
+      schedule.rrule IceCube::Rule.daily
+      schedule.exrule IceCube::Rule.daily.count(1)
+      expect(schedule.occurring_at?(start)).to be(false)
+      expect(schedule.occurring_at?(start + ONE_DAY)).to be(true)
+    end
+
+    it "fast-forwards the inclusion rule for queries long after the exceptions" do
+      schedule = IceCube::Schedule.new(start)
+      schedule.rrule IceCube::Rule.secondly
+      schedule.exrule IceCube::Rule.secondly.count(2)
+      expect(schedule.next_occurrence(start + 365 * ONE_DAY)).to eq(start + 365 * ONE_DAY + 1)
+    end
+  end
+
   describe :remove_exception_rule do
     it "should restore occurrences excluded by a removed exception rule" do
       schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
