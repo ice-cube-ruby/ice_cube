@@ -223,6 +223,11 @@ module IceCube
       enumerate_occurrences(begin_time, closing_time, options).to_a
     end
 
+    # Return an enumerator for occurrences between two times
+    def occurrences_between_enumerator(begin_time, closing_time, options = {})
+      enumerate_occurrences(begin_time, closing_time, options)
+    end
+
     # Return a boolean indicating if an occurrence falls between two times
     def occurs_between?(begin_time, closing_time, options = {})
       enumerate_occurrences(begin_time, closing_time, options).next
