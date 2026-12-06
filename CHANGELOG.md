@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- `from_ical` reads `VEVENT` components: each event becomes a recurrence time, with its `RRULE`, `RDATE`, `EXDATE`, `DTEND` and `RECURRENCE-ID` applied to the schedule, and components other than `VCALENDAR` and `VEVENT` are ignored. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston)
+- `from_ical` reads `VEVENT` components, including recurring events and `RECURRENCE-ID` overrides. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
 
 ## [0.18.0] - 2026-12-05
 ### Added

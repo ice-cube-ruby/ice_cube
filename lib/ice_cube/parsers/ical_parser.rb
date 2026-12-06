@@ -1,12 +1,15 @@
 module IceCube
   class IcalParser
     # The properties schedule_from_ical reads a value from.
-    VALUE_PROPERTIES = %w[DTSTART DTEND RDATE EXDATE RRULE].freeze
+    VALUE_PROPERTIES = %w[DTSTART DTEND RDATE EXDATE RRULE RECURRENCE-ID].freeze
 
     def self.schedule_from_ical(ical_string, options = {})
       data = {}
       # The components (BEGIN:name ... END:name) enclosing the current line.
       components = []
+      # The VEVENTs read so far, and the one being read.
+      events = []
+      event = nil
 
       # First join lines that are wrapped
       lines = []
@@ -34,32 +37,32 @@ module IceCube
 
         case property
         when "BEGIN"
-          components << value.strip.upcase
-          data[:event] = {starts: []} if component_context(components) == :event
+          name = value.strip.upcase
+          # Events do not nest, so a new one means the END of the one still
+          # open went missing: close that one rather than lose the new one.
+          end_component(components, "VEVENT") if name == "VEVENT" && components.include?("VEVENT")
+          components << name
         when "END"
-          end_component(data, components, value.strip.upcase)
+          end_component(components, value.strip.upcase)
         else
           tzid = tzid_from_params(params)
           case context
           when :calendar then parse_calendar(data, property, value, tzid)
-          when :event then parse_event(data, property, value, tzid)
+          when :event then parse_event(event, property, value, tzid)
           end
         end
+
+        # Start an event on entering one, and keep it on leaving.
+        if component_context(components) == :event
+          event ||= {starts: []}
+        elsif event && !components.include?("VEVENT")
+          events << event
+          event = nil
+        end
       end
+      events << event if event
 
-      # An event left open at the end of the input is still read.
-      finish_event(data)
-
-      # With no top-level DTSTART, the schedule starts at its earliest VEVENT
-      # rather than at the time of parsing.
-      event_starts = data.delete(:event_starts)
-      data[:start_time] ||= event_starts.min if event_starts && !event_starts.empty?
-
-      # A schedule has a single duration: a top-level DTEND sets it, otherwise
-      # the first VEVENT with both a DTSTART and a DTEND does.
-      event_duration = data.delete(:event_duration)
-      data[:duration] ||= event_duration unless data[:end_time]
-
+      apply_events(data, events)
       Schedule.from_hash data
     end
 
@@ -78,36 +81,9 @@ module IceCube
 
     # Close the innermost open component called +name+, along with any left
     # unclosed inside it. An END that matches no open component is ignored.
-    def self.end_component(data, components, name)
+    def self.end_component(components, name)
       index = components.rindex(name)
-      return unless index
-
-      was_event = component_context(components[0..index]) == :event
-      components.slice!(index..)
-      finish_event(data) if was_event
-    end
-
-    # Apply what is only known once the whole of an event has been read.
-    #
-    # An event with a RECURRENCE-ID replaces the occurrence at that time with
-    # itself, so the original occurrence becomes an exception time, unless the
-    # event did not move it. Such an event describes one occurrence rather than
-    # the series, so it sets neither the start time nor the duration.
-    def self.finish_event(data)
-      event = data.delete(:event)
-      return unless event
-
-      if event[:recurrence_id]
-        unless event[:recurrence_id] == event[:start]
-          data[:extimes] ||= []
-          data[:extimes] << event[:recurrence_id]
-        end
-        return
-      end
-
-      data[:event_starts] ||= []
-      data[:event_starts] += event[:starts]
-      data[:event_duration] ||= event[:end] - event[:start] if event[:start] && event[:end]
+      components.slice!(index..) if index
     end
 
     def self.parse_calendar(data, property, value, tzid)
@@ -123,38 +99,125 @@ module IceCube
       end
     end
 
-    # A VEVENT's DTSTART becomes a recurrence time. Its RRULE, RDATE and EXDATE
-    # are added to the schedule as they would be at the top level, so a rule is
-    # anchored to the schedule's start time, not to its own event's DTSTART.
-    def self.parse_event(data, property, value, tzid)
+    def self.parse_event(event, property, value, tzid)
       case property
       when "DTSTART"
-        times = value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
-        data[:rtimes] ||= []
-        data[:rtimes] += times
-        data[:event][:starts] += times
-        data[:event][:start] = times.first
+        event[:starts] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
       when "DTEND"
-        data[:event][:end] = TimeUtil.deserialize_time_with_zone(value, tzid)
+        event[:end] = TimeUtil.deserialize_time_with_zone(value, tzid)
       when "RECURRENCE-ID"
-        data[:event][:recurrence_id] = TimeUtil.deserialize_time_with_zone(value, tzid)
+        event[:recurrence_id] = TimeUtil.deserialize_time_with_zone(value, tzid)
+      when "STATUS"
+        event[:cancelled] = value.strip.casecmp?("CANCELLED")
       else
-        parse_recurrence(data, property, value, tzid)
+        parse_recurrence(event, property, value, tzid)
       end
     end
 
-    def self.parse_recurrence(data, property, value, tzid)
+    # Read a property that adds to +target+ (the schedule's data or an event)
+    # a recurrence rule, recurrence times or exception times.
+    def self.parse_recurrence(target, property, value, tzid)
       case property
       when "RDATE"
-        data[:rtimes] ||= []
-        data[:rtimes] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
+        target[:rtimes] ||= []
+        target[:rtimes] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
       when "EXDATE"
-        data[:extimes] ||= []
-        data[:extimes] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
+        target[:extimes] ||= []
+        target[:extimes] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
       when "RRULE"
-        data[:rrules] ||= []
-        data[:rrules] += [rule_from_ical(value)]
+        target[:rrules] ||= []
+        target[:rrules] += [rule_from_ical(value)]
       end
+    end
+
+    # Add the events of a calendar to the schedule's data. A schedule has one
+    # start time, which anchors every rule, and one duration, so:
+    #
+    # * An event without an RRULE becomes a recurrence time.
+    # * An event with an RRULE gives the schedule its rules and, unless there
+    #   is a top-level DTSTART, its start time. Only one event may have an
+    #   RRULE, and no other event may start before it, because the rules of a
+    #   second would be anchored to the wrong start and times before the start
+    #   never occur.
+    # * An event with a RECURRENCE-ID replaces one occurrence (see
+    #   apply_overrides) and says nothing about the series as a whole.
+    # * A cancelled event is left out.
+    def self.apply_events(data, events)
+      events = events.reject { |event| event[:cancelled] && !event[:recurrence_id] }
+      overrides, series = events.partition { |event| event[:recurrence_id] }
+
+      recurring = series.select { |event| event[:rrules] }
+      if recurring.size > 1
+        raise ArgumentError, "iCal with more than one recurring VEVENT cannot be read as a single schedule"
+      end
+      recurring = recurring.first
+
+      series.each do |event|
+        add_times(data, :rtimes, event[:starts]) unless event[:rrules]
+        add_times(data, :rtimes, event[:rtimes])
+        add_times(data, :extimes, event[:extimes])
+        data[:rrules] = (data[:rrules] || []) + event[:rrules] if event[:rrules]
+      end
+      apply_overrides(data, overrides)
+
+      apply_event_start_time(data, series, recurring) unless data[:start_time]
+
+      # A top-level DTEND sets the duration, otherwise the recurring event
+      # does, otherwise the first event with a DTEND after its DTSTART.
+      unless data[:end_time]
+        durations = [recurring, *series].compact.map { |event| event_duration(event) }
+        data[:duration] ||= durations.compact.first
+      end
+    end
+
+    # With no top-level DTSTART, the schedule starts at its recurring event or,
+    # failing that, at its earliest event, rather than at the time of parsing.
+    # A top-level DTEND is then dropped, as it has no start of its own to be
+    # measured from.
+    def self.apply_event_start_time(data, series, recurring)
+      earliest = series.flat_map { |event| event[:starts] }.min
+      start_time = recurring ? recurring[:starts].first : earliest
+      return unless start_time
+
+      if earliest < start_time
+        raise ArgumentError, "iCal with a VEVENT before the start of its recurring VEVENT cannot be read as a single schedule"
+      end
+
+      data[:start_time] = start_time
+      data.delete(:end_time)
+    end
+
+    def self.event_duration(event)
+      start_time = event[:starts].first
+      return unless start_time && event[:end] && event[:end] > start_time
+      event[:end] - start_time
+    end
+
+    # An event with a RECURRENCE-ID stands in for the occurrence at that time.
+    # A cancelled one removes the occurrence. One with a different DTSTART
+    # moves it: the new time is a recurrence time and the original time an
+    # exception time, unless another occurrence was moved onto the original
+    # time, which the exception time would remove as well. One with the same
+    # DTSTART, or with none, leaves the occurrence where it is.
+    def self.apply_overrides(data, overrides)
+      moved, removed = [], []
+      overrides.each do |event|
+        original = event[:recurrence_id]
+        if event[:cancelled]
+          removed << original
+        elsif event[:starts].any? && event[:starts] != [original]
+          moved += event[:starts]
+          removed << original
+        end
+      end
+
+      add_times(data, :rtimes, moved)
+      add_times(data, :extimes, removed - moved)
+    end
+
+    def self.add_times(data, key, times)
+      return if times.nil? || times.empty?
+      data[key] = (data[key] || []) + times
     end
 
     # Split a content line into its property part (name and parameters) and its

@@ -571,12 +571,181 @@ module IceCube
             Time.utc(2019, 1, 16), Time.utc(2019, 1, 23), Time.utc(2019, 1, 30)
           ])
         end
+
+        it "keeps an occurrence whose override has no DTSTART" do
+          schedule = IceCube::Schedule.from_ical series + <<~ICAL
+            BEGIN:VEVENT
+            RECURRENCE-ID:20190123T000000Z
+            SUMMARY:renamed
+            END:VEVENT
+          ICAL
+          expect(schedule.all_occurrences).to eq([
+            Time.utc(2019, 1, 16), Time.utc(2019, 1, 23), Time.utc(2019, 1, 30)
+          ])
+        end
+
+        it "keeps an occurrence moved onto the original time of another moved occurrence" do
+          schedule = IceCube::Schedule.from_ical series + <<~ICAL
+            BEGIN:VEVENT
+            RECURRENCE-ID:20190123T000000Z
+            DTSTART:20190124T000000Z
+            END:VEVENT
+            BEGIN:VEVENT
+            RECURRENCE-ID:20190130T000000Z
+            DTSTART:20190123T000000Z
+            END:VEVENT
+          ICAL
+          expect(schedule.all_occurrences).to eq([
+            Time.utc(2019, 1, 16), Time.utc(2019, 1, 23), Time.utc(2019, 1, 24)
+          ])
+        end
+
+        it "removes a cancelled occurrence" do
+          schedule = IceCube::Schedule.from_ical series + <<~ICAL
+            BEGIN:VEVENT
+            RECURRENCE-ID:20190123T000000Z
+            DTSTART:20190123T000000Z
+            STATUS:CANCELLED
+            END:VEVENT
+          ICAL
+          expect(schedule.all_occurrences).to eq([Time.utc(2019, 1, 16), Time.utc(2019, 1, 30)])
+        end
+
+        it "raises for a RECURRENCE-ID line with no value" do
+          expect {
+            IceCube::Schedule.from_ical series + "BEGIN:VEVENT\nDTSTART:20190124T000000Z\nRECURRENCE-ID\nEND:VEVENT"
+          }.to raise_error(ArgumentError, /RECURRENCE-ID has no value/)
+        end
       end
 
       it "reads an event that is never closed" do
         schedule = IceCube::Schedule.from_ical "BEGIN:VEVENT\nDTSTART:20190116T000000Z\nDTEND:20190116T010000Z\n"
         expect(schedule.start_time).to eq(Time.utc(2019, 1, 16))
         expect(schedule.duration).to eq(3600)
+      end
+
+      it "reads the events that follow one with no END line" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          BEGIN:VEVENT
+          DTSTART:20190116T000000Z
+          BEGIN:VEVENT
+          DTSTART:20190110T000000Z
+          END:VEVENT
+          BEGIN:VEVENT
+          DTSTART:20190120T000000Z
+          END:VEVENT
+        ICAL
+        expect(schedule.all_occurrences).to eq([
+          Time.utc(2019, 1, 10), Time.utc(2019, 1, 16), Time.utc(2019, 1, 20)
+        ])
+      end
+
+      it "reads an event left open when its VCALENDAR is closed" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          BEGIN:VCALENDAR
+          BEGIN:VEVENT
+          DTSTART:20190101T000000Z
+          DTEND:20190101T010000Z
+          END:VCALENDAR
+          BEGIN:VEVENT
+          DTSTART:20190201T000000Z
+          END:VEVENT
+        ICAL
+        expect(schedule.start_time).to eq(Time.utc(2019, 1, 1))
+        expect(schedule.duration).to eq(3600)
+        expect(schedule.all_occurrences).to eq([Time.utc(2019, 1, 1), Time.utc(2019, 2, 1)])
+      end
+
+      it "leaves out a cancelled event" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          BEGIN:VEVENT
+          DTSTART:20190116T000000Z
+          END:VEVENT
+          BEGIN:VEVENT
+          DTSTART:20190117T000000Z
+          STATUS:CANCELLED
+          END:VEVENT
+        ICAL
+        expect(schedule.all_occurrences).to eq([Time.utc(2019, 1, 16)])
+      end
+
+      context "with a recurring event" do
+        it "does not add its DTSTART as a recurrence time" do
+          schedule = IceCube::Schedule.from_ical "BEGIN:VEVENT\nDTSTART:20190116T000000Z\nRRULE:FREQ=WEEKLY;COUNT=3\nEND:VEVENT"
+          expect(schedule.recurrence_times).to be_empty
+          expect(schedule.to_ical).to eq("DTSTART:20190116T000000Z\nRRULE:FREQ=WEEKLY;COUNT=3")
+        end
+
+        it "does not add an occurrence for a DTSTART that its rule does not match" do
+          schedule = IceCube::Schedule.from_ical "BEGIN:VEVENT\nDTSTART:20190116T000000Z\nRRULE:FREQ=WEEKLY;COUNT=3;BYDAY=FR\nEND:VEVENT"
+          expect(schedule.all_occurrences).to eq([
+            Time.utc(2019, 1, 18), Time.utc(2019, 1, 25), Time.utc(2019, 2, 1)
+          ])
+        end
+
+        it "starts the schedule at the recurring event, with later events as recurrence times" do
+          schedule = IceCube::Schedule.from_ical <<~ICAL
+            BEGIN:VEVENT
+            DTSTART:20190118T120000Z
+            DTEND:20190118T150000Z
+            END:VEVENT
+            BEGIN:VEVENT
+            DTSTART:20190116T000000Z
+            DTEND:20190116T010000Z
+            RRULE:FREQ=WEEKLY;COUNT=2
+            END:VEVENT
+          ICAL
+          expect(schedule.start_time).to eq(Time.utc(2019, 1, 16))
+          expect(schedule.duration).to eq(3600)
+          expect(schedule.all_occurrences).to eq([
+            Time.utc(2019, 1, 16), Time.utc(2019, 1, 18, 12), Time.utc(2019, 1, 23)
+          ])
+        end
+
+        it "raises when another event starts before it" do
+          expect {
+            IceCube::Schedule.from_ical <<~ICAL
+              BEGIN:VEVENT
+              DTSTART:20190110T000000Z
+              END:VEVENT
+              BEGIN:VEVENT
+              DTSTART:20190116T000000Z
+              RRULE:FREQ=WEEKLY
+              END:VEVENT
+            ICAL
+          }.to raise_error(ArgumentError, /before the start of its recurring VEVENT/)
+        end
+
+        it "raises when there is a second recurring event" do
+          expect {
+            IceCube::Schedule.from_ical <<~ICAL
+              BEGIN:VEVENT
+              DTSTART:20190114T090000Z
+              RRULE:FREQ=WEEKLY;COUNT=3
+              END:VEVENT
+              BEGIN:VEVENT
+              DTSTART:20190117T150000Z
+              RRULE:FREQ=WEEKLY;COUNT=3
+              END:VEVENT
+            ICAL
+          }.to raise_error(ArgumentError, /more than one recurring VEVENT/)
+        end
+      end
+
+      it "ignores a top-level DTEND when the start time comes from an event" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          DTEND:20190101T000000Z
+          BEGIN:VEVENT
+          DTSTART:20190116T000000Z
+          DTEND:20190116T010000Z
+          END:VEVENT
+        ICAL
+        expect(schedule.duration).to eq(3600)
+      end
+
+      it "ignores an event DTEND that is not after its DTSTART" do
+        schedule = IceCube::Schedule.from_ical "BEGIN:VEVENT\nDTSTART:20190116T000000Z\nDTEND:20190115T000000Z\nEND:VEVENT"
+        expect(schedule.duration).to eq(0)
       end
 
       it "takes the duration from the first event with a DTEND" do
