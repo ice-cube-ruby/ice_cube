@@ -84,6 +84,30 @@ module IceCube
       expect(rule).to eq(IceCube::Rule.weekly(2, :monday))
     end
 
+    it "should be able to parse by_set_pos start (BYSETPOS)" do
+      rule = IceCube::Rule.from_ical("FREQ=MONTHLY;BYDAY=MO,WE;BYSETPOS=-1,1")
+      expect(rule).to eq(IceCube::Rule.monthly.day(:monday, :wednesday).by_set_pos([-1, 1]))
+    end
+
+    it "should preserve by_set_pos in a to_hash/from_hash round trip" do
+      rule = IceCube::Rule.monthly.day(:monday, :wednesday).by_set_pos([-1, 1])
+      expect(IceCube::Rule.from_hash(rule.to_hash)).to eq(rule)
+    end
+
+    it "should raise when by_set_pos is out of range (BYSETPOS)" do
+      expect {
+        IceCube::Rule.from_ical("FREQ=MONTHLY;BYDAY=MO,WE;BYSETPOS=-367")
+      }.to raise_error(/Expecting number in \[-366, -1\] or \[1, 366\]/)
+
+      expect {
+        IceCube::Rule.from_ical("FREQ=MONTHLY;BYDAY=MO,WE;BYSETPOS=367")
+      }.to raise_error(/Expecting number in \[-366, -1\] or \[1, 366\]/)
+
+      expect {
+        IceCube::Rule.from_ical("FREQ=MONTHLY;BYDAY=MO,WE;BYSETPOS=0")
+      }.to raise_error(/Expecting number in \[-366, -1\] or \[1, 366\]/)
+    end
+
     it "should return no occurrences after daily interval with count is over" do
       schedule = IceCube::Schedule.new(Time.now)
       schedule.add_recurrence_rule(IceCube::Rule.from_ical("FREQ=DAILY;COUNT=5"))
@@ -110,7 +134,7 @@ module IceCube
     ICAL
 
     ical_string_with_multiple_rules = <<-ICAL.gsub(/^\s*/, "")
-  DTSTART;TZID=CDT:20151005T195541
+  DTSTART;TZID=America/Chicago:20151005T195541
   RRULE:FREQ=WEEKLY;BYDAY=MO,TU
   RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=FR
     ICAL
@@ -378,6 +402,17 @@ module IceCube
         expect(schedule.recurrence_times.count).to eq(2)
       end
 
+      it "starts the schedule at the earliest VEVENT when there is no top-level DTSTART" do
+        schedule = IceCube::Schedule.from_ical ical_string_with_events
+        expect(schedule.start_time).to eq(Time.local(2012, 4, 6))
+        expect(schedule.all_occurrences).to eq([Time.local(2012, 4, 6), Time.local(2012, 4, 9)])
+      end
+
+      it "keeps a top-level DTSTART as the start time" do
+        schedule = IceCube::Schedule.from_ical "DTSTART:20120401T000000Z\n" + ical_string_with_events
+        expect(schedule.start_time).to eq(Time.utc(2012, 4, 1))
+      end
+
       it "should raise ArgumentError when parsing an invalid rule type" do
         str = "FREQ=FAKE"
         expect { Rule.from_ical(str) }.to raise_error(ArgumentError, "Invalid rule frequency type: Fake")
@@ -469,6 +504,302 @@ module IceCube
       describe "invalid rule with attempt to execute code" do
         let(:ical_str) { "RRULE:FREQ=to_yaml" }
         it_behaves_like "an invalid ical string"
+      end
+    end
+
+    describe "ical data with wrapping" do
+      it "matches simple daily" do
+        ical_string = "DTSTART:20130314T201500Z\nDTEND:20130314T201545Z\nRRULE:FREQ=WEEKLY;BYDAY=TH;UNT\n  IL=20130531T100000Z\nDESCRIPTION:This is a test event\nSUMMARY:Test Event\n"
+        schedule = IceCube::Schedule.from_ical(ical_string)
+        expect(schedule.to_ical.split("\n").find { |x| x =~ /RRULE/ }).to eq("RRULE:FREQ=WEEKLY;UNTIL=20130531T100000Z;BYDAY=TH")
+      end
+    end
+
+    describe "TZID parameter handling" do
+      before { IceCube::TimeUtil.instance_variable_set(:@unresolved_zones_warned, nil) }
+
+      it "should read TZID when it is not the first parameter" do
+        schedule = IceCube::Schedule.from_ical "DTSTART;VALUE=DATE-TIME;TZID=America/New_York:20130101T090000"
+        expect(schedule.start_time.utc_offset).to eq(-5 * 3600)
+        expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 14, 0, 0))
+      end
+
+      it "should read a TZID whose parameter name is lower case" do
+        schedule = IceCube::Schedule.from_ical "DTSTART;tzid=America/New_York:20130101T090000"
+        expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 14, 0, 0))
+      end
+
+      it "should read a double-quoted TZID" do
+        schedule = IceCube::Schedule.from_ical %(DTSTART;TZID="America/New_York":20130101T090000)
+        expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 14, 0, 0))
+      end
+
+      it "should not split the value on a colon inside a quoted parameter" do
+        schedule = IceCube::Schedule.from_ical %(DTSTART;X-NOTE="a:b";TZID=America/New_York:20130101T090000)
+        expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 14, 0, 0))
+      end
+
+      it "should not split the parameters on a semicolon inside a quoted parameter" do
+        schedule = IceCube::Schedule.from_ical %(DTSTART;X-NOTE="a;TZID=Europe/London";TZID=America/New_York:20130101T090000)
+        expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 14, 0, 0))
+      end
+
+      it "should ignore a line with no value when it is not a property that is read" do
+        schedule = IceCube::Schedule.from_ical "BEGIN:VEVENT\nDTSTART;TZID=America/New_York:20130101T090000\nEND"
+        expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 14, 0, 0))
+      end
+
+      %w[DTSTART DTEND RDATE EXDATE RRULE].each do |property|
+        it "should raise for a #{property} line with no value" do
+          expect {
+            IceCube::Schedule.from_ical "DTSTART:20130101T090000Z\n#{property}"
+          }.to raise_error(ArgumentError, /#{property} has no value/)
+        end
+      end
+
+      it "should raise for an RRULE with an empty value" do
+        expect {
+          IceCube::Schedule.from_ical "DTSTART:20130101T090000Z\nRRULE:"
+        }.to raise_error(ArgumentError, "empty ical rule")
+      end
+
+      it "should raise rather than drop a line whose quoted parameter is never closed" do
+        expect {
+          IceCube::Schedule.from_ical %(DTSTART;TZID="America/New_York:20130101T090000\nRRULE:FREQ=DAILY)
+        }.to raise_error(ArgumentError, /DTSTART has no value/)
+      end
+
+      it "should fall back to zone-less parsing and warn for an unknown TZID", expect_warnings: true do
+        schedule = nil
+        warnings = capture_warnings do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Not/AZone:20130101T090000"
+        end
+        expect(warnings).to match(/unknown TZID "Not\/AZone"/)
+        expect(schedule.start_time).to eq(Time.parse("20130101T090000"))
+      end
+
+      it "should warn once for each unknown TZID, not once for each time", expect_warnings: true do
+        ical = <<-ICAL.gsub(/^\s*/, "")
+          DTSTART;TZID=Eastern Standard Time:20130101T090000
+          DTEND;TZID=Eastern Standard Time:20130101T100000
+          RRULE:FREQ=DAILY
+          EXDATE;TZID=Eastern Standard Time:20130102T090000,20130103T090000
+          EXDATE;TZID=Eastern Standard Time:20130104T090000
+          RDATE;TZID=Not/AZone:20130201T120000
+        ICAL
+        warnings = capture_warnings do
+          2.times { IceCube::Schedule.from_ical(ical) }
+        end
+        expect(warnings.scan('unknown TZID "Eastern Standard Time"').size).to eq(1)
+        expect(warnings.scan('unknown TZID "Not/AZone"').size).to eq(1)
+      end
+
+      it "should stop warning about new unknown TZIDs after a fixed number", expect_warnings: true do
+        limit = IceCube::TimeUtil::UNRESOLVED_ZONE_WARNING_LIMIT
+        warnings = capture_warnings do
+          (limit + 5).times { |i| IceCube::Schedule.from_ical "DTSTART;TZID=Not/AZone#{i}:20130101T090000" }
+        end
+        expect(warnings.scan("unknown TZID").size).to eq(limit)
+      end
+
+      it "should not fall back to the system zone when the zone fails to place the time" do
+        zone = double("zone")
+        allow(zone).to receive(:parse).and_raise(RuntimeError, "zone failure")
+        allow(TimeUtil).to receive(:find_zone).and_return(zone)
+
+        expect {
+          IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20130101T090000"
+        }.to raise_error(RuntimeError, "zone failure")
+      end
+
+      it "should not raise when a time zone database is unavailable" do
+        # ice_cube has no runtime dependency on ActiveSupport or TZInfo, so a
+        # TZID must degrade rather than blow up when neither is loaded.
+        allow(TimeUtil).to receive(:find_zone).and_return(nil)
+        allow(TimeUtil).to receive(:zone_database_available?).and_return(false)
+
+        schedule = nil
+        warnings = capture_warnings do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20130101T090000\nEXDATE;TZID=Europe/London:20130102T090000"
+        end
+        expect(warnings.scan("without a time zone database").size).to eq(1)
+        expect(schedule.start_time).to eq(Time.parse("20130101T090000"))
+      end
+    end
+
+    describe "TZID resolved by TZInfo, without ActiveSupport" do
+      before do
+        IceCube::TimeUtil.instance_variable_set(:@tzinfo_dst_warned, false)
+        allow(TimeUtil).to receive(:find_zone) { |tzid| TZInfo::Timezone.get(tzid) }
+      end
+
+      let(:ical) do
+        <<-ICAL.gsub(/^\s*/, "")
+          DTSTART;TZID=America/Denver:20130731T143000
+          RRULE:FREQ=WEEKLY
+          EXDATE;TZID=America/Denver:20131218T143000
+        ICAL
+      end
+
+      context "when the TZID is the system zone", system_time_zone: "America/Denver" do
+        it "should parse a system-local time that follows DST, without warning" do
+          schedule = nil
+          warnings = capture_warnings { schedule = IceCube::Schedule.from_ical(ical) }
+          expect(warnings).to be_empty
+          expect(schedule.start_time).to eq(Time.local(2013, 7, 31, 14, 30, 0))
+          expect(schedule.start_time.zone).to eq("MDT")
+          december = schedule.occurrences_between(Time.local(2013, 12, 1), Time.local(2013, 12, 31))
+          expect(december).to eq([4, 11, 25].map { |day| Time.local(2013, 12, day, 14, 30, 0) })
+        end
+
+        it "should convert a UTC value into the system zone" do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/Denver:20130731T203000Z"
+          expect(schedule.start_time).to eq(Time.local(2013, 7, 31, 14, 30, 0))
+          expect(schedule.start_time.zone).to eq("MDT")
+        end
+      end
+
+      context "around a DST transition in the named zone", system_time_zone: "UTC", expect_warnings: true do
+        it "should read a wall clock time that occurs twice as its first occurrence" do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20131103T013000"
+          expect(schedule.start_time).to eq(Time.utc(2013, 11, 3, 5, 30, 0))
+          expect(schedule.start_time.utc_offset).to eq(-4 * 3600)
+        end
+
+        it "should read a wall clock time that does not exist with the offset before the gap" do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20130310T023000"
+          expect(schedule.start_time).to eq(Time.utc(2013, 3, 10, 7, 30, 0))
+          expect(schedule.start_time.utc_offset).to eq(-4 * 3600)
+        end
+
+        it "should handle a gap that is not an hour long" do
+          # Lord Howe Island moves its clocks by half an hour: 02:00 -> 02:30.
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Australia/Lord_Howe:20131006T021500"
+          expect(schedule.start_time).to eq(Time.utc(2013, 10, 5, 15, 45, 0))
+        end
+      end
+
+      it "should not shift a time that falls in the system zone's DST gap", system_time_zone: "America/New_York", expect_warnings: true do
+        # 02:30 on 10 March 2013 does not exist in New York, but does in London.
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Europe/London:20130310T023000"
+        expect(schedule.start_time).to eq(Time.utc(2013, 3, 10, 2, 30, 0))
+      end
+
+      it "should read a date-only value as midnight in the named zone", system_time_zone: "America/New_York", expect_warnings: true do
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Europe/London:20130701"
+        expect(schedule.start_time).to eq(Time.utc(2013, 6, 30, 23, 0, 0))
+      end
+
+      it "should keep a fixed offset when the system zone only shares the offset", system_time_zone: "America/Denver", expect_warnings: true do
+        # Phoenix and Denver are both on -07:00 in January, but Phoenix has no DST.
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=America/Phoenix:20130131T143000\nRRULE:FREQ=WEEKLY"
+        expect(schedule.start_time.zone).to be_nil
+        july = schedule.next_occurrence(Time.utc(2013, 7, 1))
+        expect(july).to eq(Time.utc(2013, 7, 4, 21, 30, 0))
+      end
+
+      it "should keep a fixed offset and warn when the TZID is not the system zone", system_time_zone: "America/Denver", expect_warnings: true do
+        schedule = nil
+        warnings = capture_warnings do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Europe/London:20130731T143000"
+        end
+        expect(warnings).to match(/resolving TZID with TZInfo/)
+        expect(schedule.start_time).to eq(Time.utc(2013, 7, 31, 13, 30, 0))
+        expect(schedule.start_time.utc_offset).to eq(3600)
+      end
+    end
+
+    describe "legacy zone abbreviations" do
+      # Earlier versions serialized the zone abbreviation as the TZID and
+      # ignored it on parse, so those strings are system-local times.
+      before { IceCube::TimeUtil.instance_variable_set(:@legacy_zone_abbreviation_warned, false) }
+
+      %w[EST EDT].each do |abbreviation|
+        it "should read TZID=#{abbreviation} as a system-local time that follows DST", system_time_zone: "America/New_York", expect_warnings: true do
+          schedule = IceCube::Schedule.from_ical "DTSTART;TZID=#{abbreviation}:20130101T090000\nRRULE:FREQ=DAILY"
+          expect(schedule.start_time).to eq(Time.local(2013, 1, 1, 9, 0, 0))
+          expect(schedule.next_occurrence(Time.local(2013, 7, 1))).to eq(Time.local(2013, 7, 1, 9, 0, 0))
+        end
+      end
+
+      it "should not resolve an abbreviation that is also an IANA zone name", system_time_zone: "Africa/Algiers", expect_warnings: true do
+        # Algiers is on CET all year; the IANA "CET" zone observes EU DST.
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=CET:20130101T090000\nRRULE:FREQ=DAILY"
+        expect(schedule.start_time).to eq(Time.local(2013, 1, 1, 9, 0, 0))
+        expect(schedule.next_occurrence(Time.local(2013, 7, 1))).to eq(Time.local(2013, 7, 1, 9, 0, 0))
+      end
+
+      it "should read a numeric abbreviation as a system-local time", system_time_zone: "America/Sao_Paulo", expect_warnings: true do
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=-03:20130101T090000"
+        expect(schedule.start_time).to eq(Time.local(2013, 1, 1, 9, 0, 0))
+      end
+
+      it "should warn once per process that an abbreviation was ignored", expect_warnings: true do
+        warnings = capture_warnings do
+          IceCube::Schedule.from_ical "DTSTART;TZID=EST:20130101T090000\nEXDATE;TZID=EST:20130102T090000\nEXDATE;TZID=EDT:20130703T090000"
+          IceCube::Schedule.from_ical "DTSTART;TZID=CEST:20130701T090000"
+        end
+        expect(warnings.scan("is a zone abbreviation").size).to eq(1)
+        expect(warnings).to match(/TZID "EST" is a zone abbreviation/)
+      end
+
+      it "should not warn for TZID=UTC or an IANA identifier" do
+        warnings = capture_warnings do
+          IceCube::Schedule.from_ical "DTSTART;TZID=UTC:20130101T090000"
+          IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20130101T090000"
+        end
+        expect(warnings).to be_empty
+      end
+
+      it "should still resolve TZID=UTC", system_time_zone: "America/New_York" do
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=UTC:20130101T090000"
+        expect(schedule.start_time).to eq(Time.utc(2013, 1, 1, 9, 0, 0))
+      end
+
+      it "should treat only abbreviation-shaped TZIDs as legacy" do
+        # Checked directly rather than by parsing, as slash-less IANA names such
+        # as EST5EDT are missing from some systems' zone databases.
+        legacy = %w[EST EDT CEST GMT NZDT -03 +0530]
+        expect(legacy.select { |tzid| TimeUtil.legacy_zone_abbreviation?(tzid) }).to eq(legacy)
+
+        current = ["UTC", "EST5EDT", "Japan", "America/New_York", "Etc/GMT+5", "Eastern Time (US & Canada)"]
+        expect(current.reject { |tzid| TimeUtil.legacy_zone_abbreviation?(tzid) }).to eq(current)
+      end
+    end
+
+    describe "ActiveSupport time zone labels" do
+      # Serialization emits IANA identifiers, but ActiveSupport names its zones
+      # with its own labels, and earlier versions wrote those into the TZID.
+      # Those strings are still out there, so they have to keep parsing.
+      it "should parse a TZID given as an ActiveSupport zone label" do
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Eastern Time (US & Canada):20100510T090000"
+        expect(schedule.start_time).to eq(Time.utc(2010, 5, 10, 13, 0, 0))
+        expect(schedule.start_time.utc_offset).to eq(-4 * 3600)
+      end
+
+      it "should follow DST for a TZID given as an ActiveSupport zone label" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          DTSTART;TZID=Eastern Time (US & Canada):20130308T090000
+          RRULE:FREQ=DAILY
+        ICAL
+        expect(schedule.first(4).map(&:utc_offset)).to eq([-5, -5, -4, -4].map { |h| h * 3600 })
+      end
+
+      it "should read a zone label and an IANA identifier as the same zone" do
+        labelled = IceCube::Schedule.from_ical <<~ICAL
+          DTSTART;TZID=Eastern Time (US & Canada):20130308T090000
+          RRULE:FREQ=DAILY
+        ICAL
+        iana = IceCube::Schedule.from_ical <<~ICAL
+          DTSTART;TZID=America/New_York:20130308T090000
+          RRULE:FREQ=DAILY
+        ICAL
+        expect(labelled.first(4)).to eq(iana.first(4))
+      end
+
+      it "should re-serialize a zone label as its IANA identifier" do
+        schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Eastern Time (US & Canada):20100510T090000"
+        expect(schedule.to_ical).to eq("DTSTART;TZID=America/New_York:20100510T090000")
       end
     end
   end

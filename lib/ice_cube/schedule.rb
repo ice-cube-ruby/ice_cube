@@ -19,6 +19,7 @@ module IceCube
       self.end_time = options[:end_time] if options[:end_time]
       @all_recurrence_rules = []
       @all_exception_rules = []
+      @exception_index = {}
       yield self if block_given?
     end
 
@@ -80,13 +81,22 @@ module IceCube
     # Add an exception rule to the schedule
     def add_exception_rule(rule)
       return if rule.nil?
-      @all_exception_rules << rule unless @all_exception_rules.include?(rule)
+      if rule.is_a?(SingleOccurrenceRule)
+        return if exception_index[:times].key?(rule.time.to_r)
+        exception_index[:times][rule.time.to_r] = true
+        exception_index[:seconds][rule.time.to_i] = true
+      else
+        return if @all_exception_rules.include?(rule)
+        exception_index[:rules] << rule
+      end
+      @all_exception_rules << rule
     end
     alias_method :exrule, :add_exception_rule
 
     # Remove an exception rule
     def remove_exception_rule(rule)
       res = @all_exception_rules.delete(rule)
+      clear_exception_index unless res.nil?
       res.nil? ? [] : [res]
     end
 
@@ -136,6 +146,7 @@ module IceCube
       @all_exception_rules.delete_if do |rule|
         found = true if rule.is_a?(SingleOccurrenceRule) && rule.time == time
       end
+      clear_exception_index if found
       time if found
     end
     alias_method :remove_extime, :remove_exception_time
@@ -191,7 +202,7 @@ module IceCube
       from = TimeUtil.match_zone(from, start_time) or raise ArgumentError, "Time required, got #{from.inspect}"
       return [] if from <= start_time
       a = enumerate_occurrences(start_time, from - 1).to_a
-      a.size > num ? a[-1 * num, a.size] : a
+      (a.size > num) ? a[-1 * num, a.size] : a
     end
 
     # The remaining occurrences (same requirements as all_occurrences)
@@ -385,7 +396,7 @@ module IceCube
 
     def hash
       [
-        TimeUtil.hash(start_time), duration,
+        TimeUtil.time_hash(start_time), duration,
         *@all_recurrence_rules.map(&:hash).sort!,
         *@all_exception_rules.map(&:hash).sort!
       ].hash
@@ -442,13 +453,22 @@ module IceCube
     # Get the next time after (or including) a specific time
     def next_time(time, closing_time)
       loop do
-        min_time = recurrence_rules_with_implicit_start_occurrence.reduce(nil) do |best_time, rule|
-          new_time = rule.next_time(time, start_time, best_time || closing_time)
-          [best_time, new_time].compact.min
+        # Probe all rules without consuming counts so we can pick the earliest
+        # candidate, then charge counts only to rules that emitted that time.
+        min_time = nil
+        candidates = []
+        recurrence_rules_with_implicit_start_occurrence.each do |rule|
+          candidate = rule.next_time(time, start_time, min_time || closing_time, increment: false)
+          next unless candidate
+          candidates << [rule, candidate]
+          min_time = candidate if min_time.nil? || candidate < min_time
         rescue StopIteration
-          best_time
+          next
         end
         break unless min_time
+        candidates.each do |rule, candidate|
+          rule.increment_uses if candidate == min_time && rule.respond_to?(:increment_uses)
+        end
         next (time = min_time + 1) if exception_time?(min_time)
         break Occurrence.new(min_time, min_time + duration)
       end
@@ -464,9 +484,33 @@ module IceCube
     # Return a boolean indicating whether or not a specific time
     # is excluded from the schedule
     def exception_time?(time)
-      @all_exception_rules.any? do |rule|
-        rule.on?(time, start_time)
-      end
+      exception_index[:seconds].key?(time.to_i) ||
+        exception_index[:rules].any? { |rule| rule.on?(time, start_time) }
+    end
+
+    # Exception times as exact values (for de-duplication) and whole seconds
+    # (for lookup), plus the remaining exception rules. Like the rule arrays,
+    # the index is shared with copies made by dup/clone, so it is only ever
+    # updated in place.
+    def exception_index
+      @exception_index ||= {}
+      rebuild_exception_index if @exception_index.empty?
+      @exception_index
+    end
+
+    def rebuild_exception_index
+      single, rules = @all_exception_rules.partition { |r| r.is_a?(SingleOccurrenceRule) }
+      (@exception_index ||= {}).replace(
+        times: single.to_h { |r| [r.time.to_r, true] },
+        seconds: single.to_h { |r| [r.time.to_i, true] },
+        rules: rules
+      )
+    end
+
+    # Emptied in place rather than rebuilt, so a run of removals costs one
+    # rebuild on the next lookup instead of one each.
+    def clear_exception_index
+      @exception_index&.clear
     end
 
     def require_terminating_rules

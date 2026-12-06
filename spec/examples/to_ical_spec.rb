@@ -1,4 +1,5 @@
 require File.dirname(__FILE__) + "/../spec_helper"
+require "logger"
 require "active_support"
 require "active_support/time"
 
@@ -78,6 +79,21 @@ describe IceCube, "to_ical" do
     expect(rule.to_ical).to eq("FREQ=DAILY;BYSECOND=0,15,30,45")
   end
 
+  it "should be able to serialize a .by_set_pos rule to_ical" do
+    rule = IceCube::Rule.monthly.day(:monday, :wednesday).by_set_pos(-1, 1)
+    ical = rule.to_ical
+    expect(ical).to include("FREQ=MONTHLY")
+    expect(ical).to include("BYDAY=MO,WE")
+    expect(ical).to include("BYSETPOS=-1,1")
+  end
+
+  it "should be able to serialize a secondly BYSETPOS rule to_ical" do
+    rule = IceCube::Rule.secondly.by_set_pos(1)
+    ical = rule.to_ical
+    expect(ical).to include("FREQ=SECONDLY")
+    expect(ical).to include("BYSETPOS=1")
+  end
+
   it "should be able to collapse a combination day_of_week and day" do
     rule = IceCube::Rule.daily.day(:monday, :tuesday).day_of_week(monday: [1, -1])
     expect(["FREQ=DAILY;BYDAY=TU,1MO,-1MO", "FREQ=DAILY;BYDAY=1MO,-1MO,TU"].include?(rule.to_ical)).to be_truthy
@@ -97,7 +113,7 @@ describe IceCube, "to_ical" do
   it "should be able to serialize a base schedule to ical in local time" do
     Time.zone = "Eastern Time (US & Canada)"
     schedule = IceCube::Schedule.new(Time.zone.local(2010, 5, 10, 9, 0, 0))
-    expect(schedule.to_ical).to eq("DTSTART;TZID=EDT:20100510T090000")
+    expect(schedule.to_ical).to eq("DTSTART;TZID=America/New_York:20100510T090000")
   end
 
   it "should be able to serialize a base schedule to ical in UTC time" do
@@ -110,7 +126,7 @@ describe IceCube, "to_ical" do
     schedule = IceCube::Schedule.new(Time.zone.local(2010, 5, 10, 9, 0, 0))
     schedule.add_recurrence_rule IceCube::Rule.weekly
     # test equality
-    expectation = "DTSTART;TZID=PDT:20100510T090000\n"
+    expectation = "DTSTART;TZID=America/Los_Angeles:20100510T090000\n"
     expectation << "RRULE:FREQ=WEEKLY"
     expect(schedule.to_ical).to eq(expectation)
   end
@@ -120,7 +136,7 @@ describe IceCube, "to_ical" do
     schedule = IceCube::Schedule.new(Time.zone.local(2010, 10, 20, 4, 30, 0))
     schedule.add_recurrence_rule IceCube::Rule.weekly.day_of_week(monday: [2, -1])
     schedule.add_recurrence_rule IceCube::Rule.hourly
-    expectation = "DTSTART;TZID=EDT:20101020T043000\n"
+    expectation = "DTSTART;TZID=America/New_York:20101020T043000\n"
     expectation << "RRULE:FREQ=WEEKLY;BYDAY=2MO,-1MO\n"
     expectation << "RRULE:FREQ=HOURLY"
     expect(schedule.to_ical).to eq(expectation)
@@ -131,7 +147,7 @@ describe IceCube, "to_ical" do
     schedule = IceCube::Schedule.new(Time.zone.local(2010, 5, 10, 9, 0, 0))
     schedule.add_exception_rule IceCube::Rule.weekly
     # test equality
-    expectation = "DTSTART;TZID=PDT:20100510T090000\n"
+    expectation = "DTSTART;TZID=America/Los_Angeles:20100510T090000\n"
     expectation << "EXRULE:FREQ=WEEKLY"
     expect(schedule.to_ical).to eq(expectation)
   end
@@ -141,7 +157,7 @@ describe IceCube, "to_ical" do
     schedule = IceCube::Schedule.new(Time.zone.local(2010, 10, 20, 4, 30, 0))
     schedule.add_exception_rule IceCube::Rule.weekly.day_of_week(monday: [2, -1])
     schedule.add_exception_rule IceCube::Rule.hourly
-    expectation = "DTSTART;TZID=EDT:20101020T043000\n"
+    expectation = "DTSTART;TZID=America/New_York:20101020T043000\n"
     expectation << "EXRULE:FREQ=WEEKLY;BYDAY=2MO,-1MO\n"
     expectation << "EXRULE:FREQ=HOURLY"
     expect(schedule.to_ical).to eq(expectation)
@@ -192,10 +208,25 @@ describe IceCube, "to_ical" do
     expect(schedule.duration).to eq(3600)
   end
 
-  it "should default to to_ical using local time" do
+  it "should default to to_ical using a floating time for a system-local time" do
     time = Time.now
-    schedule = IceCube::Schedule.new(Time.now)
-    expect(schedule.to_ical).to eq("DTSTART;TZID=#{time.zone}:#{time.strftime("%Y%m%dT%H%M%S")}") # default false
+    schedule = IceCube::Schedule.new(time)
+    expect(schedule.to_ical).to eq("DTSTART:#{time.strftime("%Y%m%dT%H%M%S")}")
+  end
+
+  it "should convert a fixed-offset time to UTC", system_time_zone: "America/New_York", expect_warnings: true do
+    schedule = IceCube::Schedule.new(Time.new(2013, 3, 8, 9, 0, 0, "+02:00"))
+    expect(schedule.to_ical).to eq("DTSTART:20130308T070000Z")
+  end
+
+  it "should keep the wall clock time of a system-local schedule across DST when round-tripped", system_time_zone: "America/New_York" do
+    schedule = IceCube::Schedule.new(Time.local(2013, 3, 8, 9, 0, 0))
+    schedule.add_recurrence_rule IceCube::Rule.daily
+    schedule.add_exception_time Time.local(2013, 3, 11, 9, 0, 0)
+    expect(schedule.to_ical).to eq("DTSTART:20130308T090000\nRRULE:FREQ=DAILY\nEXDATE:20130311T090000")
+    round_tripped = IceCube::Schedule.from_ical(schedule.to_ical)
+    expect(round_tripped.first(4)).to eq(schedule.first(4))
+    expect(round_tripped.first(4).map(&:hour)).to eq([9, 9, 9, 9])
   end
 
   it "should not have an rtime that duplicates start time" do
@@ -207,10 +238,10 @@ describe IceCube, "to_ical" do
 
   it "should be able to receive a to_ical in utc time" do
     time = Time.now
-    schedule = IceCube::Schedule.new(Time.now)
-    expect(schedule.to_ical).to eq("DTSTART;TZID=#{time.zone}:#{time.strftime("%Y%m%dT%H%M%S")}") # default false
-    expect(schedule.to_ical(false)).to eq("DTSTART;TZID=#{time.zone}:#{time.strftime("%Y%m%dT%H%M%S")}")
-    expect(schedule.to_ical(true)).to eq("DTSTART:#{time.utc.strftime("%Y%m%dT%H%M%S")}Z")
+    schedule = IceCube::Schedule.new(time)
+    expect(schedule.to_ical).to eq("DTSTART:#{time.strftime("%Y%m%dT%H%M%S")}") # floating local time
+    expect(schedule.to_ical(false)).to eq("DTSTART:#{time.strftime("%Y%m%dT%H%M%S")}") # still floating
+    expect(schedule.to_ical(true)).to eq("DTSTART:#{time.getutc.strftime("%Y%m%dT%H%M%S")}Z") # force UTC
   end
 
   it "should be able to serialize to ical with an until date" do
@@ -247,5 +278,45 @@ describe IceCube, "to_ical" do
     rule = IceCube::Rule.weekly
     rule.interval(2)
     expect(rule.to_ical).to match(/^FREQ=WEEKLY;INTERVAL=2/)
+  end
+
+  describe "time zone identifiers" do
+    before { IceCube::IcalBuilder.instance_variable_set(:@missing_time_zone_warned, false) }
+
+    it "should serialize the IANA identifier rather than a Rails zone label" do
+      Time.zone = "Eastern Time (US & Canada)"
+      schedule = IceCube::Schedule.new(Time.zone.local(2010, 5, 10, 9, 0, 0))
+      expect(schedule.to_ical).to eq("DTSTART;TZID=America/New_York:20100510T090000")
+    end
+
+    it "should serialize a time in the UTC zone in the Z form, without a TZID" do
+      Time.zone = "UTC"
+      schedule = IceCube::Schedule.new(Time.zone.local(2010, 5, 10, 9, 0, 0), end_time: Time.zone.local(2010, 5, 10, 10, 0, 0))
+      schedule.add_recurrence_time Time.zone.local(2010, 5, 11, 9, 0, 0)
+      schedule.add_exception_time Time.zone.local(2010, 5, 12, 9, 0, 0)
+      expect(schedule.to_ical).to eq("DTSTART:20100510T090000Z\nRDATE:20100511T090000Z\nEXDATE:20100512T090000Z\nDTEND:20100510T100000Z")
+    end
+
+    it "should keep the TZID for a zone that merely shares UTC's offset" do
+      Time.zone = "London"
+      schedule = IceCube::Schedule.new(Time.zone.local(2010, 1, 10, 9, 0, 0))
+      expect(schedule.to_ical).to eq("DTSTART;TZID=Europe/London:20100110T090000")
+    end
+
+    it "should round-trip a schedule created from a Rails zone label" do
+      Time.zone = "Eastern Time (US & Canada)"
+      schedule = IceCube::Schedule.new(Time.zone.local(2013, 3, 8, 9, 0, 0))
+      schedule.add_recurrence_rule IceCube::Rule.daily
+      round_tripped = IceCube::Schedule.from_ical(schedule.to_ical)
+      expect(round_tripped.first(4)).to eq(schedule.first(4))
+    end
+
+    it "should warn only once per process for fixed-offset times", system_time_zone: "America/New_York", expect_warnings: true do
+      schedule = IceCube::Schedule.new(Time.new(2010, 5, 10, 9, 0, 0, "+02:00"))
+      warnings = capture_warnings do
+        3.times { schedule.to_ical }
+      end
+      expect(warnings.scan("does not have timezone info").size).to eq(1)
+    end
   end
 end

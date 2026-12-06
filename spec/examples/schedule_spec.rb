@@ -306,7 +306,7 @@ describe IceCube::Schedule do
     it "should be equivalent to all_occurrences in terms of arrays" do
       schedule = IceCube::Schedule.new(Time.now, duration: IceCube::ONE_HOUR)
       schedule.add_recurrence_rule IceCube::Rule.daily.until(Time.now + 3 * IceCube::ONE_DAY)
-      schedule.all_occurrences == schedule.all_occurrences_enumerator.to_a
+      expect(schedule.all_occurrences).to match_array(schedule.all_occurrences_enumerator.to_a)
     end
   end
 
@@ -314,7 +314,7 @@ describe IceCube::Schedule do
     it "should be equivalent to remaining_occurrences in terms of arrays" do
       schedule = IceCube::Schedule.new(Time.now, duration: IceCube::ONE_HOUR)
       schedule.add_recurrence_rule IceCube::Rule.daily.until(Time.now + 3 * IceCube::ONE_DAY)
-      schedule.remaining_occurrences == schedule.remaining_occurrences_enumerator.to_a
+      expect(schedule.remaining_occurrences).to match_array(schedule.remaining_occurrences_enumerator.to_a)
     end
   end
 
@@ -355,6 +355,23 @@ describe IceCube::Schedule do
       schedule.rrule IceCube::Rule.minutely.count(3)
       schedule.rrule IceCube::Rule.daily.count(3)
       expect(schedule.all_occurrences.size).to eq(5)
+    end
+
+    it "should consume counts for overlapping occurrences across rules" do
+      start_time = Time.new(2019, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.rrule IceCube::Rule.daily.count(2)
+      schedule.rrule IceCube::Rule.daily.count(2)
+      expect(schedule.all_occurrences).to eq([start_time, start_time + ONE_DAY])
+    end
+
+    it "should apply count limits independently across multiple rules without overlap" do
+      start_time = Time.new(2019, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.rrule IceCube::Rule.monthly.day_of_month(1).count(12)
+      schedule.rrule IceCube::Rule.monthly.day_of_month(15).count(12)
+      occurrences = schedule.occurrences_between(start_time, Time.new(2021, 1, 1))
+      expect(occurrences.size).to eq(24)
     end
   end
 
@@ -684,6 +701,115 @@ describe IceCube::Schedule do
       schedule = IceCube::Schedule.new Time.now
       expect(schedule.remove_exception_time(Time.now)).to be_nil
     end
+
+    it "should restore the occurrence at a removed exception time" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.rrule IceCube::Rule.hourly.count(3)
+      schedule.extime t0 + ONE_HOUR
+      expect(schedule.all_occurrences).to eq([t0, t0 + 2 * ONE_HOUR])
+      schedule.remove_exception_time t0 + ONE_HOUR
+      expect(schedule.all_occurrences).to eq([t0, t0 + ONE_HOUR, t0 + 2 * ONE_HOUR])
+    end
+
+    it "should allow an exception time to be added again after removal" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.rrule IceCube::Rule.hourly.count(3)
+      schedule.extime t0 + ONE_HOUR
+      schedule.remove_exception_time t0 + ONE_HOUR
+      schedule.extime t0 + ONE_HOUR
+      expect(schedule.exception_times).to eq([t0 + ONE_HOUR])
+      expect(schedule.all_occurrences).to eq([t0, t0 + 2 * ONE_HOUR])
+    end
+
+    it "should restore every occurrence when several exception times are removed in a row" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.rrule IceCube::Rule.hourly.count(4)
+      schedule.extime t0 + ONE_HOUR
+      schedule.extime t0 + 2 * ONE_HOUR
+      expect(schedule.all_occurrences).to eq([t0, t0 + 3 * ONE_HOUR])
+      schedule.remove_exception_time t0 + ONE_HOUR
+      schedule.remove_exception_time t0 + 2 * ONE_HOUR
+      expect(schedule.all_occurrences).to eq([0, 1, 2, 3].map { |h| t0 + h * ONE_HOUR })
+    end
+
+    it "should keep a copy and its original consistent with their exception times" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.rrule IceCube::Rule.hourly.count(4)
+      schedule.extime t0 + ONE_HOUR
+      schedule.all_occurrences
+      copy = schedule.dup
+      copy.remove_exception_time t0 + ONE_HOUR
+      copy.extime t0 + 2 * ONE_HOUR
+      [schedule, copy].each do |s|
+        expect(s.all_occurrences).to eq([0, 1, 2, 3].map { |h| t0 + h * ONE_HOUR } - s.exception_times)
+      end
+    end
+
+    it "should keep the other exception times when the time to remove is not set" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.rrule IceCube::Rule.hourly.count(3)
+      schedule.extime t0 + ONE_HOUR
+      expect(schedule.remove_exception_time(t0 + 2 * ONE_HOUR)).to be_nil
+      expect(schedule.all_occurrences).to eq([t0, t0 + 2 * ONE_HOUR])
+    end
+  end
+
+  describe :add_exception_time do
+    it "should not add the same exception time twice" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      2.times { schedule.extime t0 + ONE_HOUR }
+      expect(schedule.exception_times).to eq([t0 + ONE_HOUR])
+    end
+
+    it "should keep exception times that differ by a fraction of a second" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.extime t0
+      schedule.extime t0 + 0.5
+      expect(schedule.exception_times).to eq([t0, t0 + 0.5])
+    end
+
+    it "should skip an exception time given in another time zone" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.rrule IceCube::Rule.hourly.count(3)
+      schedule.extime((t0 + ONE_HOUR).getlocal("+09:00"))
+      expect(schedule.all_occurrences).to eq([t0, t0 + 2 * ONE_HOUR])
+    end
+
+    it "should combine exception times with exception rules" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.rrule IceCube::Rule.hourly.count(6)
+      schedule.extime t0 + ONE_HOUR
+      schedule.exrule IceCube::Rule.hourly(2)
+      expect(schedule.all_occurrences).to eq([t0 + 3 * ONE_HOUR, t0 + 5 * ONE_HOUR])
+    end
+
+    it "should handle thousands of exception times quickly" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.rrule IceCube::Rule.minutely(15).until(t0 + 32 * ONE_DAY)
+      (ONE_DAY...31 * ONE_DAY).step(15 * ONE_MINUTE) { |offset| schedule.extime t0 + offset }
+      expect(schedule.exception_times.size).to eq(2880)
+      expect(schedule.all_occurrences.size).to eq(2 * 96 + 1)
+    end
+  end
+
+  describe :remove_exception_rule do
+    it "should restore occurrences excluded by a removed exception rule" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.rrule IceCube::Rule.hourly.count(4)
+      schedule.extime t0 + ONE_HOUR
+      schedule.exrule IceCube::Rule.hourly(2)
+      schedule.remove_exception_rule IceCube::Rule.hourly(2)
+      expect(schedule.all_occurrences).to eq([t0, t0 + 2 * ONE_HOUR, t0 + 3 * ONE_HOUR])
+    end
+
+    it "should keep the other exceptions when the rule to remove is not set" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
+      schedule.rrule IceCube::Rule.hourly.count(4)
+      schedule.extime t0 + ONE_HOUR
+      schedule.exrule IceCube::Rule.hourly(2)
+      expect(schedule.remove_exception_rule(IceCube::Rule.daily)).to eq([])
+      expect(schedule.all_occurrences).to eq([t0 + 3 * ONE_HOUR])
+    end
   end
 
   describe :occurs_on? do
@@ -795,7 +921,7 @@ describe IceCube::Schedule do
     expect(occurrence.dst?).to eq(start_time.dst?) if start_time.respond_to? :dst?
     expect(occurrence.utc?).to eq(start_time.utc?) if start_time.respond_to? :utc?
     expect(occurrence.zone).to eq(start_time.zone)
-    occurrence.utc_offset == start_time.utc_offset
+    expect(occurrence.utc_offset).to eq(start_time.utc_offset)
   end
 
   def trap_infinite_loop_beyond(iterations)

@@ -42,32 +42,38 @@ module IceCube
     end
 
     describe :wday_to_sym do
-      it "converts 0..6 to weekday symbols" do
-        expect(TimeUtil.wday_to_sym(1)).to eq(:monday)
-      end
+      [:sunday, :monday, :tuesday, :wednesday, :thursday, :friday, :saturday].each_with_index do |sym, i|
+        it "converts #{i} to weekday symbol :#{sym}" do
+          expect(TimeUtil.wday_to_sym(i)).to eq(sym)
+        end
 
-      it "returns weekday symbols as is" do
-        expect(TimeUtil.wday_to_sym(:monday)).to eq(:monday)
+        it "returns :#{sym} when passed :#{sym}" do
+          expect(TimeUtil.wday_to_sym(sym)).to eq(sym)
+        end
       end
 
       it "raises an error for bad input" do
         expect { TimeUtil.wday_to_sym(:anyday) }.to raise_error(ArgumentError)
-        expect { TimeUtil.wday_to_sym(17) }.to raise_error(ArgumentError)
+        expect { TimeUtil.wday_to_sym(8) }.to raise_error(ArgumentError)
+        expect { TimeUtil.wday_to_sym(-1) }.to raise_error(ArgumentError)
       end
     end
 
     describe :sym_to_wday do
-      it "converts weekday symbols to 0..6 wday numbers" do
-        expect(TimeUtil.sym_to_wday(:monday)).to eq(1)
-      end
+      [:sunday, :monday, :tuesday, :wednesday, :thursday, :friday, :saturday].each_with_index do |sym, i|
+        it "converts :#{sym} to integer #{i}" do
+          expect(TimeUtil.sym_to_wday(sym)).to eq(i)
+        end
 
-      it "returns wday numbers as is" do
-        expect(TimeUtil.sym_to_wday(1)).to eq(1)
+        it "returns #{i} when passed #{i}" do
+          expect(TimeUtil.sym_to_wday(i)).to eq(i)
+        end
       end
 
       it "raises an error for bad input" do
         expect { TimeUtil.sym_to_wday(:anyday) }.to raise_error(ArgumentError)
-        expect { TimeUtil.sym_to_wday(17) }.to raise_error(ArgumentError)
+        expect { TimeUtil.sym_to_wday(-1) }.to raise_error(ArgumentError)
+        expect { TimeUtil.sym_to_wday(8) }.to raise_error(ArgumentError)
       end
     end
 
@@ -116,6 +122,43 @@ module IceCube
         it "converts Date to beginning of date of reference time" do
           expect(TimeUtil.match_zone(date, utc_time)).to eq utc_time - 1
         end
+      end
+    end
+
+    # https://github.com/ice-cube-ruby/ice_cube/issues/574
+    describe "as a hashable object" do
+      it "responds to hash with no arguments, like any other module" do
+        expect { TimeUtil.hash }.not_to raise_error
+        expect(TimeUtil.hash).to be_an(Integer)
+        expect(TimeUtil.hash).to eq TimeUtil.hash
+      end
+
+      it "can be used as a Hash key" do
+        lookup = {TimeUtil => :found}
+        expect(lookup[TimeUtil]).to eq :found
+      end
+
+      it "can be de-duplicated by hash-based collections" do
+        expect([TimeUtil, TimeUtil].uniq).to eq [TimeUtil]
+      end
+    end
+
+    describe :time_hash do
+      let(:time) { Time.utc(2014, 7, 8, 12, 34, 56) }
+
+      it "is equal for equal times" do
+        expect(TimeUtil.time_hash(time)).to eq TimeUtil.time_hash(time.dup)
+      end
+
+      it "differs for the same instant at a different UTC offset" do
+        expect(TimeUtil.time_hash(time)).not_to eq TimeUtil.time_hash(time.getlocal("+02:00"))
+      end
+
+      it "is still available as hash(time), with a deprecation warning", expect_warnings: true do
+        result = nil
+        warnings = capture_warnings { result = TimeUtil.hash(time) }
+        expect(result).to eq TimeUtil.time_hash(time)
+        expect(warnings).to match(/TimeUtil\.hash\(time\) is deprecated \(use TimeUtil\.time_hash\)/)
       end
     end
   end

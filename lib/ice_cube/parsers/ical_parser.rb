@@ -1,32 +1,63 @@
 module IceCube
   class IcalParser
+    # The properties schedule_from_ical reads a value from.
+    VALUE_PROPERTIES = %w[DTSTART DTEND RDATE EXDATE RRULE].freeze
+
     def self.schedule_from_ical(ical_string, options = {})
       data = {}
       current_state = :parsing_calendar
-      ical_string.each_line do |line|
-        (property, value) = line.split(":")
-        (property, _tzid) = property.split(";")
 
-        case current_state
-        when :parsing_calendar then current_state = parse_calendar(data, property, value)
-        when :parsing_event then current_state = parse_event(data, property, value)
+      # First join lines that are wrapped
+      lines = []
+      ical_string.each_line do |line|
+        if lines[-1] && line =~ /\A[ \t].+/
+          lines[-1] = lines[-1].strip + line.sub(/\A[ \t]+/, "")
+        else
+          lines << line
         end
       end
+
+      lines.each do |line|
+        (name_and_params, value) = split_content_line(line)
+        (property, *params) = split_unquoted(name_and_params, ";")
+        property = property.strip
+
+        # A line with no value is skipped when it is not one we read (a stray
+        # END, say), but not when it should have set part of the schedule: a
+        # dropped DTSTART would silently leave the schedule starting now.
+        if value.nil?
+          next unless VALUE_PROPERTIES.include?(property)
+          raise ArgumentError, "iCal property #{property} has no value: #{line.strip.inspect}"
+        end
+
+        tzid = tzid_from_params(params)
+
+        case current_state
+        when :parsing_calendar then current_state = parse_calendar(data, property, value, tzid)
+        when :parsing_event then current_state = parse_event(data, property, value, tzid)
+        end
+      end
+
+      # With no top-level DTSTART, the schedule starts at its earliest VEVENT
+      # rather than at the time of parsing.
+      event_starts = data.delete(:event_starts)
+      data[:start_time] ||= event_starts.min if event_starts
+
       Schedule.from_hash data
     end
 
-    def self.parse_calendar(data, property, value)
+    def self.parse_calendar(data, property, value, tzid)
       case property
       when "DTSTART"
-        data[:start_time] = TimeUtil.deserialize_time(value)
+        data[:start_time] = TimeUtil.deserialize_time_with_zone(value, tzid)
       when "DTEND"
-        data[:end_time] = TimeUtil.deserialize_time(value)
+        data[:end_time] = TimeUtil.deserialize_time_with_zone(value, tzid)
       when "RDATE"
         data[:rtimes] ||= []
-        data[:rtimes] += value.split(",").map { |v| TimeUtil.deserialize_time(v) }
+        data[:rtimes] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
       when "EXDATE"
         data[:extimes] ||= []
-        data[:extimes] += value.split(",").map { |v| TimeUtil.deserialize_time(v) }
+        data[:extimes] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
       when "DURATION"
         data[:duration] # FIXME
       when "RRULE"
@@ -39,11 +70,14 @@ module IceCube
       :parsing_calendar
     end
 
-    def self.parse_event(data, property, value)
+    def self.parse_event(data, property, value, tzid)
       case property
       when "DTSTART"
+        times = value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
         data[:rtimes] ||= []
-        data[:rtimes] += value.split(",").map { |v| TimeUtil.deserialize_time(v) }
+        data[:rtimes] += times
+        data[:event_starts] ||= []
+        data[:event_starts] += times
       when "END"
         return :parsing_calendar if value.chomp == "VEVENT"
       end
@@ -51,8 +85,52 @@ module IceCube
       :parsing_event
     end
 
+    # Split a content line into its property part (name and parameters) and its
+    # value, at the first colon that is not inside a quoted parameter value.
+    # Parameter values are quoted precisely so they may contain a colon
+    # (RFC 5545 section 3.1), as in DTSTART;TZID="GMT+05:00":20130101T090000.
+    # Returns a nil value for a line with no colon at all.
+    def self.split_content_line(line)
+      in_quotes = false
+      line.each_char.with_index do |char, index|
+        case char
+        when '"' then in_quotes = !in_quotes
+        when ":" then return [line[0, index], line[(index + 1)..]] unless in_quotes
+        end
+      end
+      [line, nil]
+    end
+
+    # Split on +delimiter+, ignoring delimiters inside a quoted value.
+    def self.split_unquoted(string, delimiter)
+      parts = [+""]
+      in_quotes = false
+      string.each_char do |char|
+        in_quotes = !in_quotes if char == '"'
+        if char == delimiter && !in_quotes
+          parts << +""
+        else
+          parts.last << char
+        end
+      end
+      parts
+    end
+
+    # Find the TZID parameter among a property's parameters. TZID is not
+    # necessarily the first parameter (DTSTART;VALUE=DATE-TIME;TZID=... is
+    # equally valid), parameter names are case-insensitive, and the value may be
+    # double-quoted (RFC 5545 sections 3.1 and 3.2.19).
+    def self.tzid_from_params(params)
+      param = params.find { |p| p =~ /\ATZID=/i }
+      return nil unless param
+
+      tzid = param.split("=", 2).last.to_s.strip
+      tzid = tzid[1..-2] if tzid.length >= 2 && tzid.start_with?('"') && tzid.end_with?('"')
+      tzid.empty? ? nil : tzid
+    end
+
     def self.rule_from_ical(ical)
-      raise ArgumentError, "empty ical rule" if ical.nil?
+      raise ArgumentError, "empty ical rule" if ical.nil? || ical.strip.empty?
 
       validations = {}
       params = {validations: validations, interval: 1}
@@ -100,7 +178,7 @@ module IceCube
         when "BYYEARDAY"
           validations[:day_of_year] = value.split(",").map(&:to_i)
         when "BYSETPOS"
-          # noop
+          validations[:by_set_pos] = value.split(",").map(&:to_i)
         else
           validations[name] = nil # invalid type
         end
