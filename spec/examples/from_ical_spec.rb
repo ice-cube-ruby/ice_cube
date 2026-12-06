@@ -523,6 +523,62 @@ module IceCube
         expect(schedule.recurrence_rules).to eq([IceCube::Rule.daily.count(2)])
       end
 
+      context "with an event that overrides one occurrence (RECURRENCE-ID)" do
+        let(:series) do
+          <<~ICAL
+            BEGIN:VEVENT
+            DTSTART:20190116T000000Z
+            DTEND:20190116T010000Z
+            RRULE:FREQ=WEEKLY;COUNT=3
+            END:VEVENT
+          ICAL
+        end
+
+        it "replaces the original occurrence with the moved one" do
+          schedule = IceCube::Schedule.from_ical series + <<~ICAL
+            BEGIN:VEVENT
+            RECURRENCE-ID:20190123T000000Z
+            DTSTART:20190124T000000Z
+            DTEND:20190124T030000Z
+            END:VEVENT
+          ICAL
+          expect(schedule.all_occurrences).to eq([
+            Time.utc(2019, 1, 16), Time.utc(2019, 1, 24), Time.utc(2019, 1, 30)
+          ])
+        end
+
+        it "takes the start time and duration from the series, wherever the override appears" do
+          schedule = IceCube::Schedule.from_ical <<~ICAL + series
+            BEGIN:VEVENT
+            DTSTART:20190110T000000Z
+            DTEND:20190110T030000Z
+            RECURRENCE-ID:20190123T000000Z
+            END:VEVENT
+          ICAL
+          expect(schedule.start_time).to eq(Time.utc(2019, 1, 16))
+          expect(schedule.duration).to eq(3600)
+        end
+
+        it "keeps an occurrence whose override does not move it" do
+          schedule = IceCube::Schedule.from_ical series + <<~ICAL
+            BEGIN:VEVENT
+            RECURRENCE-ID:20190123T000000Z
+            DTSTART:20190123T000000Z
+            END:VEVENT
+          ICAL
+          expect(schedule.exception_times).to be_empty
+          expect(schedule.all_occurrences).to eq([
+            Time.utc(2019, 1, 16), Time.utc(2019, 1, 23), Time.utc(2019, 1, 30)
+          ])
+        end
+      end
+
+      it "reads an event that is never closed" do
+        schedule = IceCube::Schedule.from_ical "BEGIN:VEVENT\nDTSTART:20190116T000000Z\nDTEND:20190116T010000Z\n"
+        expect(schedule.start_time).to eq(Time.utc(2019, 1, 16))
+        expect(schedule.duration).to eq(3600)
+      end
+
       it "takes the duration from the first event with a DTEND" do
         schedule = IceCube::Schedule.from_ical ical_string_with_events
         expect(schedule.duration).to eq(ONE_DAY)

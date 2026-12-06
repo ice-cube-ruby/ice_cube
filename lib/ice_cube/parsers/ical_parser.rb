@@ -35,7 +35,7 @@ module IceCube
         case property
         when "BEGIN"
           components << value.strip.upcase
-          data[:event] = {} if component_context(components) == :event
+          data[:event] = {starts: []} if component_context(components) == :event
         when "END"
           end_component(data, components, value.strip.upcase)
         else
@@ -47,16 +47,18 @@ module IceCube
         end
       end
 
+      # An event left open at the end of the input is still read.
+      finish_event(data)
+
       # With no top-level DTSTART, the schedule starts at its earliest VEVENT
       # rather than at the time of parsing.
       event_starts = data.delete(:event_starts)
-      data[:start_time] ||= event_starts.min if event_starts
+      data[:start_time] ||= event_starts.min if event_starts && !event_starts.empty?
 
       # A schedule has a single duration: a top-level DTEND sets it, otherwise
       # the first VEVENT with both a DTSTART and a DTEND does.
       event_duration = data.delete(:event_duration)
       data[:duration] ||= event_duration unless data[:end_time]
-      data.delete(:event)
 
       Schedule.from_hash data
     end
@@ -82,9 +84,29 @@ module IceCube
 
       was_event = component_context(components[0..index]) == :event
       components.slice!(index..)
-      return unless was_event
+      finish_event(data) if was_event
+    end
 
+    # Apply what is only known once the whole of an event has been read.
+    #
+    # An event with a RECURRENCE-ID replaces the occurrence at that time with
+    # itself, so the original occurrence becomes an exception time, unless the
+    # event did not move it. Such an event describes one occurrence rather than
+    # the series, so it sets neither the start time nor the duration.
+    def self.finish_event(data)
       event = data.delete(:event)
+      return unless event
+
+      if event[:recurrence_id]
+        unless event[:recurrence_id] == event[:start]
+          data[:extimes] ||= []
+          data[:extimes] << event[:recurrence_id]
+        end
+        return
+      end
+
+      data[:event_starts] ||= []
+      data[:event_starts] += event[:starts]
       data[:event_duration] ||= event[:end] - event[:start] if event[:start] && event[:end]
     end
 
@@ -110,11 +132,12 @@ module IceCube
         times = value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
         data[:rtimes] ||= []
         data[:rtimes] += times
-        data[:event_starts] ||= []
-        data[:event_starts] += times
+        data[:event][:starts] += times
         data[:event][:start] = times.first
       when "DTEND"
         data[:event][:end] = TimeUtil.deserialize_time_with_zone(value, tzid)
+      when "RECURRENCE-ID"
+        data[:event][:recurrence_id] = TimeUtil.deserialize_time_with_zone(value, tzid)
       else
         parse_recurrence(data, property, value, tzid)
       end
