@@ -5,7 +5,8 @@ module IceCube
 
     def self.schedule_from_ical(ical_string, options = {})
       data = {}
-      current_state = :parsing_calendar
+      # The components (BEGIN:name ... END:name) enclosing the current line.
+      components = []
 
       # First join lines that are wrapped
       lines = []
@@ -20,21 +21,29 @@ module IceCube
       lines.each do |line|
         (name_and_params, value) = split_content_line(line)
         (property, *params) = split_unquoted(name_and_params, ";")
-        property = property.strip
+        property = property.strip.upcase
+        context = component_context(components)
 
         # A line with no value is skipped when it is not one we read (a stray
         # END, say), but not when it should have set part of the schedule: a
         # dropped DTSTART would silently leave the schedule starting now.
         if value.nil?
-          next unless VALUE_PROPERTIES.include?(property)
+          next unless context && VALUE_PROPERTIES.include?(property)
           raise ArgumentError, "iCal property #{property} has no value: #{line.strip.inspect}"
         end
 
-        tzid = tzid_from_params(params)
-
-        case current_state
-        when :parsing_calendar then current_state = parse_calendar(data, property, value, tzid)
-        when :parsing_event then current_state = parse_event(data, property, value, tzid)
+        case property
+        when "BEGIN"
+          components << value.strip.upcase
+          data[:event] = {} if component_context(components) == :event
+        when "END"
+          end_component(data, components, value.strip.upcase)
+        else
+          tzid = tzid_from_params(params)
+          case context
+          when :calendar then parse_calendar(data, property, value, tzid)
+          when :event then parse_event(data, property, value, tzid)
+          end
         end
       end
 
@@ -52,6 +61,33 @@ module IceCube
       Schedule.from_hash data
     end
 
+    # What the properties at the current nesting describe: the schedule itself
+    # (:calendar, at the top level or directly inside a VCALENDAR), an event
+    # (:event, directly inside a VEVENT), or nil for anything else. Properties
+    # of other components are not part of the schedule: a VTIMEZONE's
+    # STANDARD and DAYLIGHT blocks, for one, carry a DTSTART and RRULE of
+    # their own.
+    def self.component_context(components)
+      case components - ["VCALENDAR"]
+      when [] then :calendar
+      when ["VEVENT"] then :event
+      end
+    end
+
+    # Close the innermost open component called +name+, along with any left
+    # unclosed inside it. An END that matches no open component is ignored.
+    def self.end_component(data, components, name)
+      index = components.rindex(name)
+      return unless index
+
+      was_event = component_context(components[0..index]) == :event
+      components.slice!(index..)
+      return unless was_event
+
+      event = data.delete(:event)
+      data[:event_duration] ||= event[:end] - event[:start] if event[:start] && event[:end]
+    end
+
     def self.parse_calendar(data, property, value, tzid)
       case property
       when "DTSTART"
@@ -60,16 +96,9 @@ module IceCube
         data[:end_time] = TimeUtil.deserialize_time_with_zone(value, tzid)
       when "DURATION"
         data[:duration] # FIXME
-      when "BEGIN"
-        if value.chomp == "VEVENT"
-          data[:event] = {}
-          return :parsing_event
-        end
       else
         parse_recurrence(data, property, value, tzid)
       end
-
-      :parsing_calendar
     end
 
     # A VEVENT's DTSTART becomes a recurrence time. Its RRULE, RDATE and EXDATE
@@ -86,17 +115,9 @@ module IceCube
         data[:event][:start] = times.first
       when "DTEND"
         data[:event][:end] = TimeUtil.deserialize_time_with_zone(value, tzid)
-      when "END"
-        if value.chomp == "VEVENT"
-          event = data.delete(:event)
-          data[:event_duration] ||= event[:end] - event[:start] if event[:start] && event[:end]
-          return :parsing_calendar
-        end
       else
         parse_recurrence(data, property, value, tzid)
       end
-
-      :parsing_event
     end
 
     def self.parse_recurrence(data, property, value, tzid)

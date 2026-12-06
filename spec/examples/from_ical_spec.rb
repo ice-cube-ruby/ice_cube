@@ -480,6 +480,49 @@ module IceCube
         ])
       end
 
+      it "ignores the properties of components that are not events" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          BEGIN:VCALENDAR
+          BEGIN:VTIMEZONE
+          TZID:Europe/London
+          BEGIN:STANDARD
+          DTSTART:16011028T020000
+          RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10
+          END:STANDARD
+          BEGIN:DAYLIGHT
+          DTSTART:16010325T010000
+          RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3
+          END:DAYLIGHT
+          END:VTIMEZONE
+          BEGIN:VTODO
+          DTSTART:20190101T000000Z
+          END:VTODO
+          BEGIN:VEVENT
+          DTSTART:20190116T000000Z
+          RRULE:FREQ=WEEKLY;COUNT=2
+          BEGIN:VALARM
+          TRIGGER:-PT15M
+          RDATE:20190117T000000Z
+          END:VALARM
+          END:VEVENT
+          END:VCALENDAR
+        ICAL
+        expect(schedule.start_time).to eq(Time.utc(2019, 1, 16))
+        expect(schedule.recurrence_rules).to eq([IceCube::Rule.weekly.count(2)])
+        expect(schedule.all_occurrences).to eq([Time.utc(2019, 1, 16), Time.utc(2019, 1, 23)])
+      end
+
+      it "reads schedule properties placed directly inside a VCALENDAR" do
+        schedule = IceCube::Schedule.from_ical "BEGIN:VCALENDAR\nDTSTART:20190116T000000Z\nRRULE:FREQ=DAILY;COUNT=2\nEND:VCALENDAR"
+        expect(schedule.all_occurrences).to eq([Time.utc(2019, 1, 16), Time.utc(2019, 1, 17)])
+      end
+
+      it "recognises an event whatever the case or trailing whitespace of its BEGIN and END lines" do
+        schedule = IceCube::Schedule.from_ical "begin:vevent \nDTSTART:20190116T000000Z\nend:vevent \nRRULE:FREQ=DAILY;COUNT=2\n"
+        expect(schedule.recurrence_times).to eq([Time.utc(2019, 1, 16)])
+        expect(schedule.recurrence_rules).to eq([IceCube::Rule.daily.count(2)])
+      end
+
       it "takes the duration from the first event with a DTEND" do
         schedule = IceCube::Schedule.from_ical ical_string_with_events
         expect(schedule.duration).to eq(ONE_DAY)
