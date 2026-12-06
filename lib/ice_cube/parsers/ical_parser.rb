@@ -43,6 +43,12 @@ module IceCube
       event_starts = data.delete(:event_starts)
       data[:start_time] ||= event_starts.min if event_starts
 
+      # A schedule has a single duration: a top-level DTEND sets it, otherwise
+      # the first VEVENT with both a DTSTART and a DTEND does.
+      event_duration = data.delete(:event_duration)
+      data[:duration] ||= event_duration unless data[:end_time]
+      data.delete(:event)
+
       Schedule.from_hash data
     end
 
@@ -52,24 +58,23 @@ module IceCube
         data[:start_time] = TimeUtil.deserialize_time_with_zone(value, tzid)
       when "DTEND"
         data[:end_time] = TimeUtil.deserialize_time_with_zone(value, tzid)
-      when "RDATE"
-        data[:rtimes] ||= []
-        data[:rtimes] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
-      when "EXDATE"
-        data[:extimes] ||= []
-        data[:extimes] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
       when "DURATION"
         data[:duration] # FIXME
-      when "RRULE"
-        data[:rrules] ||= []
-        data[:rrules] += [rule_from_ical(value)]
       when "BEGIN"
-        return :parsing_event if value.chomp == "VEVENT"
+        if value.chomp == "VEVENT"
+          data[:event] = {}
+          return :parsing_event
+        end
+      else
+        parse_recurrence(data, property, value, tzid)
       end
 
       :parsing_calendar
     end
 
+    # A VEVENT's DTSTART becomes a recurrence time. Its RRULE, RDATE and EXDATE
+    # are added to the schedule as they would be at the top level, so a rule is
+    # anchored to the schedule's start time, not to its own event's DTSTART.
     def self.parse_event(data, property, value, tzid)
       case property
       when "DTSTART"
@@ -78,11 +83,34 @@ module IceCube
         data[:rtimes] += times
         data[:event_starts] ||= []
         data[:event_starts] += times
+        data[:event][:start] = times.first
+      when "DTEND"
+        data[:event][:end] = TimeUtil.deserialize_time_with_zone(value, tzid)
       when "END"
-        return :parsing_calendar if value.chomp == "VEVENT"
+        if value.chomp == "VEVENT"
+          event = data.delete(:event)
+          data[:event_duration] ||= event[:end] - event[:start] if event[:start] && event[:end]
+          return :parsing_calendar
+        end
+      else
+        parse_recurrence(data, property, value, tzid)
       end
 
       :parsing_event
+    end
+
+    def self.parse_recurrence(data, property, value, tzid)
+      case property
+      when "RDATE"
+        data[:rtimes] ||= []
+        data[:rtimes] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
+      when "EXDATE"
+        data[:extimes] ||= []
+        data[:extimes] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
+      when "RRULE"
+        data[:rrules] ||= []
+        data[:rrules] += [rule_from_ical(value)]
+      end
     end
 
     # Split a content line into its property part (name and parameters) and its

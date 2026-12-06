@@ -402,17 +402,6 @@ module IceCube
         expect(schedule.recurrence_times.count).to eq(2)
       end
 
-      it "starts the schedule at the earliest VEVENT when there is no top-level DTSTART" do
-        schedule = IceCube::Schedule.from_ical ical_string_with_events
-        expect(schedule.start_time).to eq(Time.local(2012, 4, 6))
-        expect(schedule.all_occurrences).to eq([Time.local(2012, 4, 6), Time.local(2012, 4, 9)])
-      end
-
-      it "keeps a top-level DTSTART as the start time" do
-        schedule = IceCube::Schedule.from_ical "DTSTART:20120401T000000Z\n" + ical_string_with_events
-        expect(schedule.start_time).to eq(Time.utc(2012, 4, 1))
-      end
-
       it "should raise ArgumentError when parsing an invalid rule type" do
         str = "FREQ=FAKE"
         expect { Rule.from_ical(str) }.to raise_error(ArgumentError, "Invalid rule frequency type: Fake")
@@ -438,7 +427,7 @@ module IceCube
       it "converts events to recurrence times" do
         start_time = Time.utc(2019, 1, 16)
 
-        schedule = IceCube::Schedule.new(start_time)
+        schedule = IceCube::Schedule.new(start_time, duration: ONE_DAY)
         schedule.add_recurrence_time(start_time)
 
         event_ical = "DTSTART:20190116T000000Z\nBEGIN:VEVENT\nDTSTART:20190116T000000Z\nDTEND:20190117T000000Z\nEND:VEVENT"
@@ -459,6 +448,53 @@ module IceCube
       it "converts each event into it's own recurrence time" do
         schedule = IceCube::Schedule.from_ical ical_string_with_events
         expect(schedule.recurrence_times.count).to eq(2)
+      end
+
+      it "starts the schedule at the earliest VEVENT when there is no top-level DTSTART" do
+        schedule = IceCube::Schedule.from_ical ical_string_with_events
+        expect(schedule.start_time).to eq(Time.local(2012, 4, 6))
+        expect(schedule.all_occurrences).to eq([Time.local(2012, 4, 6), Time.local(2012, 4, 9)])
+      end
+
+      it "keeps a top-level DTSTART as the start time" do
+        schedule = IceCube::Schedule.from_ical "DTSTART:20120401T000000Z\n" + ical_string_with_events
+        expect(schedule.start_time).to eq(Time.utc(2012, 4, 1))
+      end
+
+      it "reads the recurrence of an event" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          BEGIN:VEVENT
+          DTSTART:20190116T000000Z
+          DTEND:20190116T010000Z
+          RRULE:FREQ=WEEKLY;COUNT=4
+          RDATE:20190118T000000Z
+          EXDATE:20190123T000000Z
+          END:VEVENT
+        ICAL
+        expect(schedule.start_time).to eq(Time.utc(2019, 1, 16))
+        expect(schedule.duration).to eq(3600)
+        expect(schedule.recurrence_rules).to eq([IceCube::Rule.weekly.count(4)])
+        expect(schedule.exception_times).to eq([Time.utc(2019, 1, 23)])
+        expect(schedule.all_occurrences).to eq([
+          Time.utc(2019, 1, 16), Time.utc(2019, 1, 18), Time.utc(2019, 1, 30), Time.utc(2019, 2, 6)
+        ])
+      end
+
+      it "takes the duration from the first event with a DTEND" do
+        schedule = IceCube::Schedule.from_ical ical_string_with_events
+        expect(schedule.duration).to eq(ONE_DAY)
+      end
+
+      it "prefers a top-level DTEND over an event DTEND" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          DTSTART:20190116T000000Z
+          DTEND:20190116T020000Z
+          BEGIN:VEVENT
+          DTSTART:20190117T000000Z
+          DTEND:20190117T010000Z
+          END:VEVENT
+        ICAL
+        expect(schedule.duration).to eq(7200)
       end
     end
 
