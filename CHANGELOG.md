@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `from_ical` reads `VEVENT` components, including recurring events and `RECURRENCE-ID` overrides. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
 
+### Changed
+- `from_ical` ignores components other than `VCALENDAR` and `VEVENT`, and raises an `ArgumentError` for calendars a single schedule cannot represent, such as two recurring events. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
+
 ## [0.18.0] - 2026-12-05
 ### Added
 - Support for BYSETPOS with all rule frequencies (yearly, monthly, weekly, daily, hourly, minutely, secondly). ([#449](https://github.com/ice-cube-ruby/ice_cube/pull/449)) by [@nehresma](https://github.com/nehresma) and [@NicolasMarlier](https://github.com/NicolasMarlier)

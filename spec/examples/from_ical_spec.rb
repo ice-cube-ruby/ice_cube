@@ -646,6 +646,49 @@ module IceCube
           ])
         end
 
+        it "keeps an occurrence moved onto a time the series excludes" do
+          schedule = IceCube::Schedule.from_ical series.sub("END:VEVENT", "EXDATE:20190123T000000Z\nEND:VEVENT") + <<~ICAL
+            BEGIN:VEVENT
+            RECURRENCE-ID:20190130T000000Z
+            DTSTART:20190123T000000Z
+            END:VEVENT
+          ICAL
+          expect(schedule.all_occurrences).to eq([Time.utc(2019, 1, 16), Time.utc(2019, 1, 23)])
+        end
+
+        it "leaves out an override of a one-off event at a time that is not one of its own" do
+          schedule = IceCube::Schedule.from_ical series.sub("DTSTART", "UID:a\nDTSTART") + <<~ICAL
+            BEGIN:VEVENT
+            UID:b
+            DTSTART:20190117T000000Z
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:b
+            RECURRENCE-ID:20190123T000000Z
+            STATUS:CANCELLED
+            END:VEVENT
+          ICAL
+          expect(schedule.exception_times).to be_empty
+          expect(schedule.all_occurrences).to eq([
+            Time.utc(2019, 1, 16), Time.utc(2019, 1, 17), Time.utc(2019, 1, 23), Time.utc(2019, 1, 30)
+          ])
+        end
+
+        it "applies an override of a one-off event at its own time" do
+          schedule = IceCube::Schedule.from_ical <<~ICAL
+            BEGIN:VEVENT
+            UID:b
+            DTSTART:20190117T000000Z
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:b
+            RECURRENCE-ID:20190117T000000Z
+            DTSTART:20190118T000000Z
+            END:VEVENT
+          ICAL
+          expect(schedule.all_occurrences).to eq([Time.utc(2019, 1, 18)])
+        end
+
         it "leaves out an override whose UID matches no event" do
           schedule = IceCube::Schedule.from_ical series.sub("DTSTART", "UID:a\nDTSTART") + <<~ICAL
             BEGIN:VEVENT
@@ -737,6 +780,19 @@ module IceCube
         end
       end
 
+      it "reads the events that follow another component with no END line" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          BEGIN:VCALENDAR
+          BEGIN:VTIMEZONE
+          TZID:X
+          BEGIN:VEVENT
+          DTSTART:20190116T000000Z
+          END:VEVENT
+          END:VCALENDAR
+        ICAL
+        expect(schedule.all_occurrences).to eq([Time.utc(2019, 1, 16)])
+      end
+
       it "reads an event left open when its VCALENDAR is closed" do
         schedule = IceCube::Schedule.from_ical <<~ICAL
           BEGIN:VCALENDAR
@@ -797,6 +853,20 @@ module IceCube
           expect(schedule.all_occurrences).to eq([
             Time.utc(2019, 1, 16), Time.utc(2019, 1, 18, 12), Time.utc(2019, 1, 23)
           ])
+        end
+
+        it "does not take its duration from another event" do
+          schedule = IceCube::Schedule.from_ical <<~ICAL
+            BEGIN:VEVENT
+            DTSTART:20190116T000000Z
+            RRULE:FREQ=WEEKLY;COUNT=2
+            END:VEVENT
+            BEGIN:VEVENT
+            DTSTART:20190118T000000Z
+            DTEND:20190118T030000Z
+            END:VEVENT
+          ICAL
+          expect(schedule.duration).to eq(0)
         end
 
         it "raises when it has no DTSTART and there is no top-level DTSTART" do

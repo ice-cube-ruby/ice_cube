@@ -41,10 +41,11 @@ module IceCube
         case property
         when "BEGIN"
           name = value.strip.upcase
-          # Events do not nest, so a new one means the END of the one still
-          # open went missing: close that one rather than lose the new one.
-          if name == "VEVENT" && components.include?("VEVENT")
-            end_component(components, "VEVENT")
+          # An event sits directly inside a VCALENDAR or at the top level, so
+          # anything else still open when one begins is missing its END line:
+          # close it rather than lose the new event.
+          if name == "VEVENT"
+            components.select! { |component| component == "VCALENDAR" }
             events << event if event
             event = nil
           end
@@ -154,13 +155,13 @@ module IceCube
     #   rules of a second would be anchored to the wrong start.
     # * An event with a RECURRENCE-ID replaces one occurrence of the event
     #   with the same UID (see override_times) and says nothing about the
-    #   series as a whole. One whose UID matches no event here belongs to a
-    #   series that is not in this calendar, and is left out.
+    #   series as a whole. One that matches no event here (see overridden?)
+    #   belongs to a series that is not in this calendar, and is left out.
     # * A cancelled event is left out.
     def self.apply_events(data, events)
       events = events.reject { |event| event[:cancelled] && !event[:recurrence_id] }
       overrides, series = events.partition { |event| event[:recurrence_id] }
-      overrides = overrides.select { |override| series.any? { |event| event[:uid] == override[:uid] } }
+      overrides = overrides.select { |override| series.any? { |event| overridden?(event, override) } }
 
       recurring = series.select { |event| event[:rrules] }
       if recurring.size > 1
@@ -180,16 +181,32 @@ module IceCube
       moved, removed = override_times(overrides)
       event_times += moved
       add_times(data, :rtimes, event_times)
-      add_times(data, :extimes, removed - moved)
+      add_times(data, :extimes, removed)
+      # An occurrence moved onto a time must survive an exception time for it,
+      # whether that came from an EXDATE or from another moved occurrence.
+      data[:extimes] = data[:extimes].reject { |time| moved.any? { |other| other == time } } if data[:extimes]
 
       apply_event_start_time(data, recurring, event_times)
 
-      # A top-level DTEND sets the duration, otherwise the recurring event
-      # does, otherwise the first event with a DTEND after its DTSTART.
+      # A top-level DTEND sets the duration. Otherwise the recurring event
+      # does, and with no recurring event, the first event with a DTEND after
+      # its DTSTART.
       unless data[:end_time]
-        durations = [recurring, *series].compact.map { |event| event_duration(event) }
+        durations = (recurring ? [recurring] : series).map { |event| event_duration(event) }
         data[:duration] ||= durations.compact.first
       end
+    end
+
+    # Whether +override+ replaces an occurrence of +event+: they share a UID
+    # and, for an event without rules, the RECURRENCE-ID is one of its times.
+    # A recurring event is taken at its word, as its occurrences are not known
+    # until the schedule is built.
+    def self.overridden?(event, override)
+      return false unless event[:uid] == override[:uid]
+      return true if event[:rrules]
+
+      times = event[:starts] + (event[:rtimes] || [])
+      times.any? { |time| time == override[:recurrence_id] }
     end
 
     # Settle the schedule's start time now that the events are known, raising
@@ -239,9 +256,7 @@ module IceCube
     #
     # Such an event stands in for the occurrence at its RECURRENCE-ID. A
     # cancelled one removes the occurrence. One with a different DTSTART moves
-    # it. One with the same DTSTART, or with none, leaves it where it is. The
-    # caller must not turn into an exception time an original time that another
-    # occurrence was moved onto, as that would remove the moved one as well.
+    # it. One with the same DTSTART, or with none, leaves it where it is.
     def self.override_times(overrides)
       moved, removed = [], []
       overrides.each do |event|
