@@ -363,6 +363,30 @@ describe IceCube::Schedule do
       expect(schedule.occurrences_between_enumerator(opening_time, closing_time).to_a)
         .to eq([opening_time, closing_time])
     end
+
+    it "defaults a nil opening time to the schedule start" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(4)
+      closing_time = start_time + IceCube::ONE_DAY
+
+      expect(schedule.occurrences_between(nil, closing_time)).to eq([start_time, closing_time])
+      expect(schedule.occurrences_between_enumerator(nil, closing_time).to_a)
+        .to eq([start_time, closing_time])
+      expect(schedule.occurs_between?(nil, closing_time)).to be true
+    end
+
+    it "keeps a nil closing time unbounded when the opening time is nil" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(3)
+
+      expect(schedule.occurrences_between(nil, nil)).to eq([
+        start_time,
+        start_time + IceCube::ONE_DAY,
+        start_time + 2 * IceCube::ONE_DAY
+      ])
+    end
   end
 
   describe :all_occurrences do
