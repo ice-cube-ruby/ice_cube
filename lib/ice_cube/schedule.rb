@@ -446,11 +446,12 @@ module IceCube
       spans = options[:spans] == true && duration != 0
       Enumerator.new do |yielder|
         reset
-        t1 = full_required? ? start_time : opening_time
+        counted_exceptions = {}.compare_by_identity
+        t1 = @all_recurrence_rules.any?(&:full_required?) ? start_time : opening_time
         t1 -= duration if spans
         t1 = start_time if t1 < start_time
         loop do
-          break unless (t0 = next_time(t1, closing_time))
+          break unless (t0 = next_time(t1, closing_time, counted_exceptions))
           break if closing_time && t0 > closing_time
           if spans ? (t0.end_time > opening_time) : (t0 >= opening_time)
             yielder << (block_given? ? yield(t0) : t0)
@@ -461,7 +462,7 @@ module IceCube
     end
 
     # Get the next time after (or including) a specific time
-    def next_time(time, closing_time)
+    def next_time(time, closing_time, counted_exceptions)
       loop do
         # Probe all rules without consuming counts so we can pick the earliest
         # candidate, then charge counts only to rules that emitted that time.
@@ -479,23 +480,45 @@ module IceCube
         candidates.each do |rule, candidate|
           rule.increment_uses if candidate == min_time && rule.respond_to?(:increment_uses)
         end
-        next (time = min_time + 1) if exception_time?(min_time)
+        next (time = min_time + 1) if exception_time?(min_time, counted_exceptions)
         break Occurrence.new(min_time, min_time + duration)
       end
     end
 
-    # Indicate if any rule needs to be run from the start of time
-    # If we have rules with counts, we need to walk from the beginning of time
-    def full_required?
-      @all_recurrence_rules.any?(&:full_required?) ||
-        @all_exception_rules.any?(&:full_required?)
+    def exception_time?(time, counted_exceptions = {}.compare_by_identity)
+      return true if exception_index[:seconds].key?(time.to_i)
+      exception_index[:rules].any? do |rule|
+        if rule.full_required?
+          matcher = counted_exceptions[rule] ||= counted_exception_matcher(rule)
+          matcher.call(time)
+        else
+          rule.on?(time, start_time)
+        end
+      rescue UntilExceeded
+        false
+      end
     end
 
-    # Return a boolean indicating whether or not a specific time
-    # is excluded from the schedule
-    def exception_time?(time)
-      exception_index[:seconds].key?(time.to_i) ||
-        exception_index[:rules].any? { |rule| rule.on?(time, start_time) }
+    # COUNT applies to the exception rule's own sequence, including dates
+    # that no recurrence rule emits. Each enumeration needs its own cursor.
+    def counted_exception_matcher(rule)
+      rule = Rule.from_hash(rule.to_hash)
+      from = start_time
+      lambda do |time|
+        return false unless from
+        # Exception times match whole seconds. Keep the cursor aligned to
+        # the schedule even when an explicit recurrence has a different fraction.
+        time = start_time + (time.to_i - start_time.to_i)
+        while from <= time
+          match = rule.next_time(from, start_time, time)
+          from = (match || time) + 1
+          return true if match && match.to_i == time.to_i
+        end
+        false
+      rescue CountExceeded, UntilExceeded
+        from = nil
+        false
+      end
     end
 
     # Exception times as exact values (for de-duplication) and whole seconds
