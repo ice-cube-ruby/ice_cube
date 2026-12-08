@@ -127,6 +127,17 @@ module IceCube
         start_time
       )
 
+      # In a DST gap the anchor's wall-clock time rolls forward, and the temporary
+      # rule would lock to the rolled units for the whole interval. Pin the units
+      # the rule locks to DTSTART so the candidates match the rule's own (#581).
+      if schedule_start.hour != hour || schedule_start.min != min
+        pinned = {hour_of_day: [:base_hour, hour], minute_of_hour: [:base_min, min], second_of_minute: [:base_sec, sec]}
+        pinned.each do |key, (lock, value)|
+          next unless v[lock]
+          filtered_hash[:validations] = (filtered_hash[:validations] || {}).merge(key => [value])
+        end
+      end
+
       IceCube::Schedule.new(schedule_start) do |s|
         s.add_recurrence_rule(IceCube::Rule.from_hash(filtered_hash))
       end
