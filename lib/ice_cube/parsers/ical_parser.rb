@@ -324,7 +324,8 @@ module IceCube
       raise ArgumentError, "empty ical rule" if ical.nil? || ical.strip.empty?
 
       validations = {}
-      params = {validations: validations, interval: 1}
+      # WKST defaults to MO in iCalendar (RFC 5545 section 3.3.10)
+      params = {validations: validations, interval: 1, week_start: :monday}
 
       ical.split(";").each do |rule|
         (name, value) = rule.split("=")

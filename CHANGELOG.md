@@ -10,7 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `IceCube::Schedule#occurrences_between_enumerator` for lazily enumerating occurrences between two times. ([#580](https://github.com/ice-cube-ruby/ice_cube/pull/580)) by [@krzysiek1507](https://github.com/krzysiek1507)
 
 ### Changed
+- `from_ical` starts the week on Monday when a weekly `RRULE` has no `WKST`, as RFC 5545 specifies. A biweekly `BYDAY=SA,SU` rule now keeps each Saturday and the following Sunday in the same week. Pass `WKST=SU` to keep the old behaviour.
 - `from_ical` ignores components other than `VCALENDAR` and `VEVENT`, and raises an `ArgumentError` for calendars a single schedule cannot represent, such as two recurring events. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
+
+### Fixed
+- `to_ical` writes `WKST` for a weekly `BYSETPOS` rule with an interval of 1, so `from_ical` reads back the same week start.
 
 ## [0.18.0] - 2026-12-05
 ### Added
