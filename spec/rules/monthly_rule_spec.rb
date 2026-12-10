@@ -89,7 +89,7 @@ module IceCube
     end
 
     [:sunday, :monday, :tuesday, :wednesday, :thursday, :friday, :saturday].each_with_index do |weekday, wday|
-      context "for every first #{weekday} of a month" do
+      context "for every first #{weekday} of a month", system_time_zone: "America/New_York" do
         let(:schedule) {
           Schedule.new(Time.local(2011, 8, 1)) do |s|
             s.add_recurrence_rule Rule.monthly.day_of_week(weekday => [1])
