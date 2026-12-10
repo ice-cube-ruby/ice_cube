@@ -28,7 +28,7 @@ module IceCube
     end
 
     def self.config
-      @config ||= YAML.load_file(File.join(IceCube::LOCALES_PATH, "en.yml"))["en"]
+      @config ||= IceCube.shareable(YAML.load_file(File.join(IceCube::LOCALES_PATH, "en.yml"))["en"])
     end
   end
 end

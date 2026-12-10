@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `from_ical` reads `VEVENT` components, including recurring events and `RECURRENCE-ID` overrides. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
 - Add `IceCube::Schedule#occurrences_between_enumerator` for lazily enumerating occurrences between two times. ([#580](https://github.com/ice-cube-ruby/ice_cube/pull/580)) by [@krzysiek1507](https://github.com/krzysiek1507)
+- Schedules can be built, enumerated and serialized (`to_hash`, `to_yaml`, `from_yaml`, `to_ical`, and `to_s` without the `i18n` gem) inside a non-main Ractor on Ruby 4.0. Constants are frozen and `IceCube.compatibility` is set at load. A formatter given to `StringBuilder.register_formatter` is made Ractor shareable when its block allows it.
 
 ### Changed
 - `from_ical` ignores components other than `VCALENDAR` and `VEVENT`, and raises an `ArgumentError` for calendars a single schedule cannot represent, such as two recurring events. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)

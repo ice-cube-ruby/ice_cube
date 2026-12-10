@@ -22,7 +22,7 @@ module IceCube
       # BYSETPOS selects the nth occurrence within the set after all other
       # BYxxx filters/expansions are applied (RFC 5545), so it must run last.
       :by_set_pos
-    ]
+    ].freeze
 
     attr_reader :validations
 

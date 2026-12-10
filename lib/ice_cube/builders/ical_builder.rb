@@ -1,6 +1,6 @@
 module IceCube
   class IcalBuilder
-    ICAL_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+    ICAL_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"].each(&:freeze).freeze
 
     def initialize
       @hash = {}
