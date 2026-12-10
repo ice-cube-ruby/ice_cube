@@ -8,20 +8,20 @@ module IceCube
     DAYS = {
       sunday: 0, monday: 1, tuesday: 2, wednesday: 3,
       thursday: 4, friday: 5, saturday: 6
-    }
+    }.freeze
 
     ICAL_DAYS = {
       "SU" => :sunday, "MO" => :monday, "TU" => :tuesday, "WE" => :wednesday,
       "TH" => :thursday, "FR" => :friday, "SA" => :saturday
-    }
+    }.freeze
 
     MONTHS = {
       january: 1, february: 2, march: 3, april: 4, may: 5,
       june: 6, july: 7, august: 8, september: 9, october: 10,
       november: 11, december: 12
-    }
+    }.freeze
 
-    CLOCK_VALUES = [:year, :month, :day, :hour, :min, :sec]
+    CLOCK_VALUES = [:year, :month, :day, :hour, :min, :sec].freeze
 
     # Provides a Time.now without the usec, in the reference zone or utc offset
     def self.now(reference = Time.now)
@@ -488,7 +488,7 @@ module IceCube
       end
 
       # Clear everything below a certain type
-      CLEAR_ORDER = [:sec, :min, :hour, :day, :month, :year]
+      CLEAR_ORDER = [:sec, :min, :hour, :day, :month, :year].freeze
       def clear_below(type)
         type = :day if type == :wday
         CLEAR_ORDER.each do |ptype|

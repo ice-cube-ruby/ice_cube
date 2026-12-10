@@ -2,6 +2,17 @@ require "date"
 require "ice_cube/deprecated"
 
 module IceCube
+  # Ractor.main? and Ractor.make_shareable for Procs need Ruby 3.4.
+  RACTOR_AWARE = Object.const_defined?(:Ractor) && Ractor.respond_to?(:main?)
+
+  # Deep-freezes +object+ for non-main Ractors; returns it as is if it cannot be.
+  def self.shareable(object)
+    return object unless RACTOR_AWARE
+    Ractor.make_shareable(object)
+  rescue Ractor::IsolationError
+    object
+  end
+
   autoload :VERSION, "ice_cube/version"
 
   autoload :TimeUtil, "ice_cube/time_util"
@@ -90,10 +101,15 @@ module IceCube
   # Retain backwards compatibility for schedules exported from older versions
   # This represents the version number, 11 = 0.11, 1.0 will be 100
   def self.compatibility
-    @compatibility ||= IceCube::VERSION.scan(/\d+/)[0..1].join.to_i
+    @compatibility
   end
 
+  # Computed at load, so non-main Ractors only read it
+  DEFAULT_COMPATIBILITY = IceCube::VERSION.scan(/\d+/)[0..1].join.to_i
+
   def self.compatibility=(version)
-    @compatibility = version
+    @compatibility = version || DEFAULT_COMPATIBILITY
   end
+
+  self.compatibility = nil
 end

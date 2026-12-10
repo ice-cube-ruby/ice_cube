@@ -8,7 +8,7 @@ module IceCube
   # start_time
   #
   class Validations::FixedValue
-    INTERVALS = {min: 60, sec: 60, hour: 24, month: 12, wday: 7}
+    INTERVALS = {min: 60, sec: 60, hour: 24, month: 12, wday: 7}.freeze
 
     def validate(time, start_time)
       case type

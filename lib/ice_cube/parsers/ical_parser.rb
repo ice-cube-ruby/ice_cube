@@ -1,9 +1,9 @@
 module IceCube
   class IcalParser
     # The properties schedule_from_ical reads a value from.
-    VALUE_PROPERTIES = %w[DTSTART DTEND RDATE EXDATE RRULE].freeze
+    VALUE_PROPERTIES = %w[DTSTART DTEND RDATE EXDATE RRULE].each(&:freeze).freeze
     # Those it reads a value from only inside a VEVENT.
-    EVENT_VALUE_PROPERTIES = %w[RECURRENCE-ID].freeze
+    EVENT_VALUE_PROPERTIES = %w[RECURRENCE-ID].each(&:freeze).freeze
 
     def self.schedule_from_ical(ical_string, options = {})
       data = {}

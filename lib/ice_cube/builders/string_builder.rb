@@ -30,8 +30,7 @@ module IceCube
     end
 
     def self.register_formatter(type, &formatter)
-      @formatters ||= {}
-      @formatters[type] = formatter
+      @formatters = IceCube.shareable((@formatters || {}).merge(type => IceCube.shareable(formatter)))
     end
 
     module Helpers

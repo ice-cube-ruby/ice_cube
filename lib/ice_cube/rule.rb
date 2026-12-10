@@ -5,7 +5,7 @@ module IceCube
     INTERVAL_TYPES = [
       :secondly, :minutely, :hourly,
       :daily, :weekly, :monthly, :yearly
-    ]
+    ].freeze
 
     attr_reader :uses
 
