@@ -1279,5 +1279,58 @@ module IceCube
         expect(schedule.to_ical).to eq("DTSTART;TZID=America/New_York:20100510T090000")
       end
     end
+    describe "DURATION" do
+      it "reads a top-level DURATION" do
+        schedule = IceCube::Schedule.from_ical "DTSTART:20190116T000000Z\nDURATION:PT1H"
+        expect(schedule.duration).to eq(3600)
+      end
+
+      it "reads a duration in weeks" do
+        schedule = IceCube::Schedule.from_ical "DTSTART:20190116T000000Z\nDURATION:P1W"
+        expect(schedule.duration).to eq(7 * 86_400)
+      end
+
+      it "reads days and times together" do
+        schedule = IceCube::Schedule.from_ical "DTSTART:20190116T000000Z\nDURATION:P2DT3H4M5S"
+        expect(schedule.duration).to eq(2 * 86_400 + 3 * 3_600 + 4 * 60 + 5)
+      end
+
+      it "reads DURATION inside a recurring VEVENT" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          BEGIN:VCALENDAR
+          BEGIN:VEVENT
+          DTSTART:20190116T000000Z
+          DURATION:PT1H30M
+          RRULE:FREQ=DAILY
+          END:VEVENT
+          END:VCALENDAR
+        ICAL
+        expect(schedule.duration).to eq(5400)
+      end
+
+      it "reads DURATION inside a VEVENT without rules" do
+        schedule = IceCube::Schedule.from_ical "BEGIN:VEVENT\nDTSTART:20190116T000000Z\nDURATION:P2D\nEND:VEVENT"
+        expect(schedule.duration).to eq(2 * 86_400)
+      end
+
+      it "keeps a DTEND when both DTEND and DURATION are given" do
+        schedule = IceCube::Schedule.from_ical "DTSTART:20190116T000000Z\nDTEND:20190116T020000Z\nDURATION:PT1H"
+        expect(schedule.duration).to eq(7200)
+      end
+
+      it "counts a nominal day across a DST change the way DTEND does" do
+        by_duration = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20260307T120000\nDURATION:P1D"
+        by_dtend = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20260307T120000\nDTEND;TZID=America/New_York:20260308T120000"
+        expect(by_duration.duration).to eq(by_dtend.duration)
+      end
+
+      ["P", "PT", "-PT1H", "P1H", "P1WT1H", "1H"].each do |value|
+        it "raises for the invalid DURATION #{value.inspect}" do
+          expect {
+            IceCube::Schedule.from_ical "DTSTART:20190116T000000Z\nDURATION:#{value}"
+          }.to raise_error(ArgumentError, /DURATION/)
+        end
+      end
+    end
   end
 end
