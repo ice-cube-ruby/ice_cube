@@ -581,17 +581,32 @@ describe IceCube::Schedule do
       expect(previous).to eq(t0 + IceCube::ONE_DAY)
     end
 
-    it "does not inefficiently run through the scheduled occurrences" do
+    it "does not enumerate every occurrence since the start time" do
       t0 = Time.utc(2013, 5, 18, 12, 34)
       schedule = IceCube::Schedule.new(t0)
       schedule.add_recurrence_rule IceCube::Rule.daily
       count = 0
-      allow(schedule).to receive(:next_time).and_wrap_original do |m, *args, **kwargs|
+      allow(schedule).to receive(:next_time).and_wrap_original do |m, *args|
         count += 1
-        m.call(*args, **kwargs)
+        m.call(*args)
       end
-      schedule.previous_occurrence(Time.now - 1).to_time
+      previous = schedule.previous_occurrence(Time.utc(2025, 11, 7, 12, 0))
+      expect(previous).to eq(Time.utc(2025, 11, 6, 12, 34))
       expect(count).to be < 5
+    end
+
+    it "enumerates a count-limited schedule only once" do
+      t0 = Time.utc(2013, 5, 18, 12, 34)
+      schedule = IceCube::Schedule.new(t0)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(50)
+      count = 0
+      allow(schedule).to receive(:next_time).and_wrap_original do |m, *args|
+        count += 1
+        m.call(*args)
+      end
+      previous = schedule.previous_occurrence(Time.utc(2025, 11, 7, 12, 0))
+      expect(previous).to eq(t0 + 49 * IceCube::ONE_DAY)
+      expect(count).to be <= 51
     end
 
     it "returns nil given the start time" do
@@ -634,6 +649,59 @@ describe IceCube::Schedule do
       schedule.add_recurrence_rule IceCube::Rule.daily
       previous = schedule.previous_occurrences(2, t0)
       expect(previous).to eq([])
+    end
+
+    it "does not enumerate every occurrence since the start time" do
+      t0 = Time.utc(2013, 5, 18, 12, 34)
+      schedule = IceCube::Schedule.new(t0)
+      schedule.add_recurrence_rule IceCube::Rule.daily
+      count = 0
+      allow(schedule).to receive(:next_time).and_wrap_original do |m, *args|
+        count += 1
+        m.call(*args)
+      end
+      previous = schedule.previous_occurrences(3, Time.utc(2025, 11, 7, 12, 0))
+      expect(previous).to eq([
+        Time.utc(2025, 11, 4, 12, 34),
+        Time.utc(2025, 11, 5, 12, 34),
+        Time.utc(2025, 11, 6, 12, 34)
+      ])
+      expect(count).to be < 15
+    end
+
+    it "enumerates each occurrence once when fewer than num occurrences exist" do
+      t0 = Time.utc(2013, 5, 18, 12, 34)
+      schedule = IceCube::Schedule.new(t0)
+      schedule.add_recurrence_rule IceCube::Rule.hourly.until(t0 + 99 * IceCube::ONE_HOUR)
+      count = 0
+      allow(schedule).to receive(:next_time).and_wrap_original do |m, *args|
+        count += 1
+        m.call(*args)
+      end
+      previous = schedule.previous_occurrences(200, t0 + 10 * IceCube::ONE_DAY)
+      expect(previous.size).to eq(100)
+      expect(count).to be < 110
+    end
+
+    it "returns every earlier occurrence when num is infinite" do
+      t0 = Time.utc(2013, 5, 18, 12, 34)
+      schedule = IceCube::Schedule.new(t0)
+      schedule.add_recurrence_rule IceCube::Rule.daily
+      previous = schedule.previous_occurrences(Float::INFINITY, t0 + 3 * IceCube::ONE_DAY)
+      expect(previous).to eq([t0, t0 + IceCube::ONE_DAY, t0 + 2 * IceCube::ONE_DAY])
+    end
+
+    it "returns the same occurrences as a full enumeration" do
+      t0 = Time.utc(2013, 5, 18, 12, 34, 0.25r)
+      schedule = IceCube::Schedule.new(t0)
+      schedule.add_recurrence_rule IceCube::Rule.hourly(5)
+      schedule.add_recurrence_time t0 + 3 * IceCube::ONE_DAY + 30 * IceCube::ONE_MINUTE
+      schedule.add_exception_time t0 + 50 * IceCube::ONE_HOUR
+      from = t0 + 9 * IceCube::ONE_DAY + 0.75r
+      all = schedule.occurrences(from - 1)
+      [1, 5, 13, 14, 30, 41, 100].each do |num|
+        expect(schedule.previous_occurrences(num, from)).to eq(all.last(num))
+      end
     end
 
     it "should not skip back a day when called with a date" do

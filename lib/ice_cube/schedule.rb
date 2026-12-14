@@ -192,49 +192,21 @@ module IceCube
 
     # The previous occurrence from a given time
     def previous_occurrence(from)
-      from = TimeUtil.match_zone(from, start_time) or raise ArgumentError, "Time required, got #{from.inspect}"
-      if from <= start_time
-        return nil
-      end
-
-      # Use binary search to efficiently find the lower bound of when to enumerate
-      # instead of iterating through all occurrences from start_time
-      target = from - 1
-
-      # Start by trying to find an occurrence just before 'from'
-      # Use exponential backoff starting at 1 day to find a reasonable search range
-      search_start = target
-      step = IceCube::ONE_DAY
-
-      # Find a time that's definitely before the target occurrence by exponentially stepping backwards
-      # E.g., if we have a daily schedule that started on 01/01/2015 and it's currently 11/07/2025,
-      # try to find a bound where there are ranges; for example, this might find 11/04/2025. Now we
-      # have a tighter lower-bound.
-      loop do
-        if search_start <= start_time
-          break
-        end
-        test_time = [search_start - step, start_time].max
-        occurrence = enumerate_occurrences(test_time, target).first
-        if occurrence
-          # Found an occurrence in this range, narrow down
-          search_start = test_time
-          break
-        else
-          # No occurrence found, step back further
-          search_start = test_time
-          step *= 2
-        end
-      end
-
-      enumerate_occurrences(search_start, target).to_a.last
+      previous_occurrences(1, from).last
     end
 
     # The previous n occurrences before a given time
     def previous_occurrences(num, from)
       from = TimeUtil.match_zone(from, start_time) or raise ArgumentError, "Time required, got #{from.inspect}"
       return [] if from <= start_time
-      a = enumerate_occurrences(start_time, from - 1).to_a
+      closing_time = from - 1
+      a = if num.is_a?(Integer) && num >= 1 && !full_required?
+        search_back_for_occurrences(num, closing_time)
+      else
+        # Count rules always enumerate from start_time, so a backward search
+        # would repeat the full enumeration for each window.
+        enumerate_occurrences(start_time, closing_time).to_a
+      end
       (a.size > num) ? a[-1 * num, a.size] : a
     end
 
@@ -466,6 +438,30 @@ module IceCube
     def reset
       @all_recurrence_rules.each(&:reset)
       @all_exception_rules.each(&:reset)
+    end
+
+    # Find at least num occurrences up to closing_time, or all of them if
+    # there are fewer, without enumerating from start_time. Step back from
+    # closing_time in windows that start at one day and double each time.
+    # Each window ends where the previous one begins, so each occurrence is
+    # enumerated once. Return the occurrences found, in order.
+    def search_back_for_occurrences(num, closing_time)
+      found = []
+      window_closing = closing_time
+      step = ONE_DAY
+      loop do
+        opening_time = [window_closing - step, start_time].max
+        # Use the subsecond of start_time, as enumerate_occurrences does, so
+        # that the next window can exclude opening_time exactly.
+        opening_time += TimeUtil.subsec(start_time) - TimeUtil.subsec(opening_time)
+        window = enumerate_occurrences(opening_time, window_closing).to_a
+        # Times at the closing of a later window are in the window before it.
+        window.reject! { |t| t >= window_closing } unless window_closing == closing_time
+        found = window + found
+        return found if found.size >= num || opening_time <= start_time
+        window_closing = opening_time
+        step *= 2
+      end
     end
 
     # Find all of the occurrences for the schedule between opening_time
