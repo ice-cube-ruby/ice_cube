@@ -69,6 +69,18 @@ module IceCube
       expect(rule.to_s).to eq(IceCube::Rule.weekly.until(t).to_s)
     end
 
+    %w[America/New_York UTC Asia/Tokyo].each do |zone|
+      it "includes the whole UNTIL date in #{zone}", system_time_zone: zone do
+        rule = IceCube::Rule.from_ical("FREQ=DAILY;UNTIL=20160622")
+        schedule = IceCube::Schedule.new(Time.local(2016, 6, 20, 9))
+        schedule.add_recurrence_rule(rule)
+
+        expect(rule.until_time).to eql(Date.new(2016, 6, 22))
+        expect(schedule.all_occurrences.last).to eq(Time.local(2016, 6, 22, 9))
+        expect(rule.to_ical).to eq("FREQ=DAILY;UNTIL=20160622")
+      end
+    end
+
     it "should be able to parse a rule with a count date" do
       rule = IceCube::Rule.from_ical("FREQ=WEEKLY;COUNT=5")
       expect(rule).to eq(IceCube::Rule.weekly.count(5))
