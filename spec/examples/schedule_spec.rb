@@ -308,6 +308,46 @@ describe IceCube::Schedule do
       schedule.add_recurrence_rule IceCube::Rule.daily.until(Time.now + 3 * IceCube::ONE_DAY)
       expect(schedule.all_occurrences).to match_array(schedule.all_occurrences_enumerator.to_a)
     end
+
+    it "is not affected by other queries on the schedule during iteration" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(4)
+
+      enumerator = schedule.all_occurrences_enumerator
+      occurrences = [enumerator.next]
+      schedule.next_occurrence(start_time + IceCube::ONE_DAY)
+      occurrences << enumerator.next
+      schedule.first
+      schedule.occurs_at?(start_time)
+      2.times { occurrences << enumerator.next }
+
+      expect(occurrences).to eq([
+        start_time,
+        start_time + IceCube::ONE_DAY,
+        start_time + 2 * IceCube::ONE_DAY,
+        start_time + 3 * IceCube::ONE_DAY
+      ])
+      expect { enumerator.next }.to raise_error(StopIteration)
+    end
+
+    it "keeps independent state for interleaved enumerators" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(3)
+
+      first = schedule.all_occurrences_enumerator
+      second = schedule.all_occurrences_enumerator
+
+      expect(first.next).to eq(start_time)
+      expect(second.next).to eq(start_time)
+      expect(first.next).to eq(start_time + IceCube::ONE_DAY)
+      expect(second.next).to eq(start_time + IceCube::ONE_DAY)
+      expect(first.next).to eq(start_time + 2 * IceCube::ONE_DAY)
+      expect(second.next).to eq(start_time + 2 * IceCube::ONE_DAY)
+      expect { first.next }.to raise_error(StopIteration)
+      expect { second.next }.to raise_error(StopIteration)
+    end
   end
 
   describe :remaining_occurrences_enumerator do
@@ -315,6 +355,26 @@ describe IceCube::Schedule do
       schedule = IceCube::Schedule.new(Time.now, duration: IceCube::ONE_HOUR)
       schedule.add_recurrence_rule IceCube::Rule.daily.until(Time.now + 3 * IceCube::ONE_DAY)
       expect(schedule.remaining_occurrences).to match_array(schedule.remaining_occurrences_enumerator.to_a)
+    end
+
+    it "is not affected by other queries on the schedule during iteration" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(4)
+
+      seen = []
+      schedule.remaining_occurrences_enumerator(start_time).each do |time|
+        seen << time
+        schedule.first
+        break if seen.size > 20
+      end
+
+      expect(seen).to eq([
+        start_time,
+        start_time + IceCube::ONE_DAY,
+        start_time + 2 * IceCube::ONE_DAY,
+        start_time + 3 * IceCube::ONE_DAY
+      ])
     end
   end
 
@@ -362,6 +422,29 @@ describe IceCube::Schedule do
 
       expect(schedule.occurrences_between_enumerator(opening_time, closing_time).to_a)
         .to eq([opening_time, closing_time])
+    end
+
+    it "is not affected by other queries on the schedule during iteration" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(4)
+
+      enumerator = schedule.occurrences_between_enumerator(start_time, start_time + 3 * IceCube::ONE_DAY)
+      occurrences = [enumerator.next]
+      schedule.first
+      schedule.remaining_occurrences(start_time)
+      occurrences << enumerator.next
+      schedule.occurs_at?(start_time + 3 * IceCube::ONE_DAY)
+      occurrences << enumerator.next
+      occurrences << enumerator.next
+
+      expect(occurrences).to eq([
+        start_time,
+        start_time + IceCube::ONE_DAY,
+        start_time + 2 * IceCube::ONE_DAY,
+        start_time + 3 * IceCube::ONE_DAY
+      ])
+      expect { enumerator.next }.to raise_error(StopIteration)
     end
   end
 
