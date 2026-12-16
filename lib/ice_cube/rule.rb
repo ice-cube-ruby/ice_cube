@@ -12,6 +12,16 @@ module IceCube
     def reset
     end
 
+    # Capture the mutable iteration state of this rule so an enumeration can
+    # resume after other queries on the same schedule have reused the rule.
+    def snapshot_state
+      nil
+    end
+
+    # Restore the iteration state captured by #snapshot_state
+    def restore_state(_state)
+    end
+
     # Is this a terminating schedule?
     def terminating?
       until_time || occurrence_count

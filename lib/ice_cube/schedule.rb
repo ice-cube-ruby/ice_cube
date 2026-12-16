@@ -224,11 +224,6 @@ module IceCube
     end
 
     # Return an enumerator for occurrences between two times
-    #
-    # The enumerator shares iteration state with this schedule, so do not
-    # query the schedule (e.g. +first+, +next_occurrence+) while consuming it:
-    # doing so yields wrong occurrences. See
-    # https://github.com/ice-cube-ruby/ice_cube/issues/585
     def occurrences_between_enumerator(begin_time, closing_time, options = {})
       enumerate_occurrences(begin_time, closing_time, options)
     end
@@ -446,17 +441,34 @@ module IceCube
       spans = options[:spans] == true && duration != 0
       Enumerator.new do |yielder|
         reset
+        rule_state = snapshot_rule_state
         t1 = full_required? ? start_time : opening_time
         t1 -= duration if spans
         t1 = start_time if t1 < start_time
         loop do
-          break unless (t0 = next_time(t1, closing_time))
+          restore_rule_state(rule_state)
+          t0 = next_time(t1, closing_time)
+          rule_state = snapshot_rule_state
+          break unless t0
           break if closing_time && t0 > closing_time
           if spans ? (t0.end_time > opening_time) : (t0 >= opening_time)
             yielder << (block_given? ? yield(t0) : t0)
           end
           t1 = t0 + 1
         end
+      end
+    end
+
+    # Capture the iteration state of every rule so an enumeration can be
+    # resumed after other queries on this schedule have reused the rules
+    def snapshot_rule_state
+      (@all_recurrence_rules + @all_exception_rules).map(&:snapshot_state)
+    end
+
+    # Restore the rule iteration state captured by #snapshot_rule_state
+    def restore_rule_state(states)
+      (@all_recurrence_rules + @all_exception_rules).zip(states).each do |rule, state|
+        rule.restore_state(state) unless state.nil?
       end
     end
 

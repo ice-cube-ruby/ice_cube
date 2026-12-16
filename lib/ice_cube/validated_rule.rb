@@ -37,6 +37,14 @@ module IceCube
       @uses = 0
     end
 
+    def snapshot_state
+      [@uses, @time, @start_time]
+    end
+
+    def restore_state(state)
+      @uses, @time, @start_time = state
+    end
+
     def base_interval_validation
       @validations[:interval].first
     end
