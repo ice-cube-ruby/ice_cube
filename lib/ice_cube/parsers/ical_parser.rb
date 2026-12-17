@@ -1,7 +1,7 @@
 module IceCube
   class IcalParser
     # The properties schedule_from_ical reads a value from.
-    VALUE_PROPERTIES = %w[DTSTART DTEND RDATE EXDATE RRULE].freeze
+    VALUE_PROPERTIES = %w[DTSTART DTEND DURATION RDATE EXDATE RRULE].freeze
     # Those it reads a value from only inside a VEVENT.
     EVENT_VALUE_PROPERTIES = %w[RECURRENCE-ID].freeze
 
@@ -71,6 +71,7 @@ module IceCube
       events << event if event
 
       apply_events(data, events)
+      resolve_durations(data)
       Schedule.from_hash data
     end
 
@@ -101,7 +102,7 @@ module IceCube
       when "DTEND"
         data[:end_time] = TimeUtil.deserialize_time_with_zone(value, tzid)
       when "DURATION"
-        data[:duration] # FIXME
+        data[:ical_duration] = parse_duration(value)
       else
         parse_recurrence(data, property, value, tzid)
       end
@@ -113,6 +114,8 @@ module IceCube
         event[:starts] += value.split(",").map { |v| TimeUtil.deserialize_time_with_zone(v, tzid) }
       when "DTEND"
         event[:end] = TimeUtil.deserialize_time_with_zone(value, tzid)
+      when "DURATION"
+        event[:ical_duration] = parse_duration(value)
       when "RECURRENCE-ID"
         # RANGE=THISANDFUTURE changes every later occurrence too, which a single
         # recurrence time and exception time cannot express.
@@ -247,8 +250,58 @@ module IceCube
 
     def self.event_duration(event)
       start_time = event[:starts].first
-      return unless start_time && event[:end] && event[:end] > start_time
-      event[:end] - start_time
+      return unless start_time
+      if event[:end]
+        return event[:end] - start_time if event[:end] > start_time
+        return
+      end
+      duration_in_seconds(event[:ical_duration], start_time) if event[:ical_duration]
+    end
+
+    # RFC 5545 duration value (section 3.3.6), e.g. "P1W", "P1DT2H", "PT1H30M".
+    # Returned as [weeks, days, hours, minutes, seconds]; a leading "+" is
+    # allowed. A negative duration, a bare "P" or "PT", or any other shape
+    # raises ArgumentError.
+    DURATION_PATTERN = /\A\+?P(?:(\d+)W|(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?)\z/
+
+    def self.parse_duration(value)
+      match = DURATION_PATTERN.match(value.strip.upcase)
+      parts = match&.captures&.compact
+      if parts.nil? || parts.empty?
+        raise ArgumentError, "Invalid iCal DURATION: #{value.strip.inspect}"
+      end
+      match.captures.map(&:to_i)
+    end
+
+    # Turn parsed duration parts into seconds, measured from +start_time+.
+    # Weeks and days are nominal (RFC 5545 section 3.3.6): in a zone that
+    # observes DST, P1D keeps the wall-clock time of day, so it can be 23 or
+    # 25 hours. ActiveSupport time zones do that with #advance; a plain Time
+    # keeps its fixed offset, as ice_cube's daily rules do without
+    # ActiveSupport. Hours, minutes and seconds are exact.
+    def self.duration_in_seconds(parts, start_time)
+      weeks, days, hours, minutes, seconds = parts
+      nominal_days = weeks * 7 + days
+      time = start_time
+      if nominal_days > 0
+        time = if time.respond_to?(:advance)
+          time.advance(days: nominal_days)
+        else
+          time + nominal_days * 86_400
+        end
+      end
+      (time - start_time) + hours * 3_600 + minutes * 60 + seconds
+    end
+
+    # Apply a top-level DURATION once the start time is known, unless a
+    # DTEND already gave the schedule its end. An event's DURATION is
+    # handled by event_duration.
+    def self.resolve_durations(data)
+      return unless data[:ical_duration]
+      parts = data.delete(:ical_duration)
+      return if data[:end_time]
+      return unless data[:start_time]
+      data[:duration] = duration_in_seconds(parts, data[:start_time])
     end
 
     # The times that events with a RECURRENCE-ID move occurrences to, and the
