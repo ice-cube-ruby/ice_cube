@@ -89,7 +89,7 @@ module IceCube
     end
 
     [:sunday, :monday, :tuesday, :wednesday, :thursday, :friday, :saturday].each_with_index do |weekday, wday|
-      context "for every first #{weekday} of a month" do
+      context "for every first #{weekday} of a month", system_time_zone: "America/New_York" do
         let(:schedule) {
           Schedule.new(Time.local(2011, 8, 1)) do |s|
             s.add_recurrence_rule Rule.monthly.day_of_week(weekday => [1])
@@ -114,6 +114,17 @@ module IceCube
           end
         end
       end
+    end
+
+    # Egypt's clocks went from 23:59 to 01:00 on Friday 1 August 2014
+    it "should only change hour on the day that DST skips midnight", system_time_zone: "Africa/Cairo" do
+      schedule = Schedule.new(Time.local(2014, 7, 1))
+      schedule.add_recurrence_rule Rule.monthly.day_of_week(friday: [1])
+
+      expect(schedule.first(4)).to eq([
+        Time.local(2014, 7, 4, 0), Time.local(2014, 8, 1, 1),
+        Time.local(2014, 9, 5, 0), Time.local(2014, 10, 3, 0)
+      ])
     end
 
     it "should produce dates on a monthly interval for the last day of the month" do
