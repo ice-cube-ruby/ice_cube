@@ -387,6 +387,17 @@ describe IceCube::Schedule do
         start_time + 2 * IceCube::ONE_DAY
       ])
     end
+
+    it "defaults a nil opening time to the schedule start when matching spans" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time, duration: IceCube::ONE_HOUR)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(4)
+      closing_time = start_time + IceCube::ONE_DAY
+
+      expect(schedule.occurrences_between(nil, closing_time, spans: true)).to eq([start_time, closing_time])
+      expect(schedule.occurring_between?(nil, closing_time)).to be true
+      expect(schedule.occurring_between?(nil, start_time - IceCube::ONE_DAY)).to be false
+    end
   end
 
   describe :all_occurrences do
