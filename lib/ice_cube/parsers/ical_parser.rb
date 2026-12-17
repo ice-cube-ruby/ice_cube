@@ -338,7 +338,11 @@ module IceCube
         when "COUNT"
           params[:count] = value.to_i
         when "UNTIL"
-          params[:until] = TimeUtil.deserialize_time(value).utc
+          params[:until] = if /\A\d{8}\z/.match?(value)
+            Date.strptime(value, "%Y%m%d")
+          else
+            TimeUtil.deserialize_time(value).utc
+          end
         when "WKST"
           params[:week_start] = TimeUtil.ical_day_to_symbol(value)
         when "BYSECOND"
