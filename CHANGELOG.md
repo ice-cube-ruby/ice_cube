@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `from_ical` ignores components other than `VCALENDAR` and `VEVENT`, and raises an `ArgumentError` for calendars a single schedule cannot represent, such as two recurring events. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
 
 ### Fixed
-- A weekly rule with days no longer moves every later occurrence an hour forward when occurrences are queried from the day of a DST gap that skips its start time. ([#581](https://github.com/ice-cube-ruby/ice_cube/issues/581)) by [@Asimmirzac](https://github.com/Asimmirzac)
+- A weekly rule with days no longer moves every later occurrence an hour forward when occurrences are queried from the day of a DST gap that skips its start time, and with `by_set_pos` it no longer drops weeks after that gap. ([#584](https://github.com/ice-cube-ruby/ice_cube/pull/584)) by [@Asimmirzac](https://github.com/Asimmirzac)
 
 ## [0.18.0] - 2026-12-05
 ### Added
