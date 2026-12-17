@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `NullI18n` raised a `NameError` loading its translations when the `i18n` gem is not installed. ([#590](https://github.com/ice-cube-ruby/ice_cube/pull/590)) by [@a-abdellatif98](https://github.com/a-abdellatif98)
 - Date-only iCalendar `UNTIL` values now include the entire last day and serialize as dates. For these rules, `until_time` returns a `Date` instead of a `Time`. ([#594](https://github.com/ice-cube-ruby/ice_cube/pull/594)) by [@addielaruee](https://github.com/addielaruee)
 - `from_ical` reads the `DURATION` property, both at the top level and inside a `VEVENT`, instead of giving the schedule a duration of 0. An invalid duration value raises an `ArgumentError`. ([#589](https://github.com/ice-cube-ruby/ice_cube/pull/589)) by [@driftwright](https://github.com/driftwright)
+- A weekly rule with days no longer moves every later occurrence an hour forward when occurrences are queried from the day of a DST gap that skips its start time, and with `by_set_pos` it no longer drops weeks after that gap. ([#584](https://github.com/ice-cube-ruby/ice_cube/pull/584)) by [@Asimmirzac](https://github.com/Asimmirzac)
 
 ## [0.18.0] - 2026-12-05
 ### Added
