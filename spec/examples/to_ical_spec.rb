@@ -249,6 +249,11 @@ describe IceCube, "to_ical" do
     expect(rule.to_ical).to match "FREQ=WEEKLY;UNTIL=21231231T123456Z"
   end
 
+  it "writes a Date as a date-only UNTIL" do
+    rule = IceCube::Rule.daily.until(Date.new(2016, 6, 22))
+    expect(rule.to_ical).to eq("FREQ=DAILY;UNTIL=20160622")
+  end
+
   it "should be able to serialize to ical with a count date" do
     rule = IceCube::Rule.weekly.count(5)
     expect(rule.to_ical).to eq "FREQ=WEEKLY;COUNT=5"
