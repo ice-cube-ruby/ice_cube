@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Default a nil opening time in occurrence range queries to the schedule start time. ([#587](https://github.com/ice-cube-ruby/ice_cube/pull/587)) by [@krzysiek1507](https://github.com/krzysiek1507)
+- `NullI18n` raised a `NameError` loading its translations when the `i18n` gem is not installed. ([#590](https://github.com/ice-cube-ruby/ice_cube/pull/590)) by [@a-abdellatif98](https://github.com/a-abdellatif98)
 
 ## [0.18.0] - 2026-12-05
 ### Added
