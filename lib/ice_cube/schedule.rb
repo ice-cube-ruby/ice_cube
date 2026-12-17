@@ -439,7 +439,7 @@ module IceCube
     # and closing_time
     # Iteration is unrolled in pairs to skip duplicate times in end of DST
     def enumerate_occurrences(opening_time, closing_time = nil, options = {})
-      opening_time = TimeUtil.match_zone(opening_time, start_time)
+      opening_time = TimeUtil.match_zone(opening_time, start_time) || start_time
       closing_time = TimeUtil.match_zone(closing_time, start_time)
       opening_time += TimeUtil.subsec(start_time) - TimeUtil.subsec(opening_time)
       opening_time = start_time if opening_time < start_time
