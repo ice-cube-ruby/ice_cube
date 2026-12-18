@@ -127,9 +127,28 @@ module IceCube
         start_time
       )
 
-      IceCube::Schedule.new(schedule_start) do |s|
-        s.add_recurrence_rule(IceCube::Rule.from_hash(filtered_hash))
+      temp_rule = IceCube::Rule.from_hash(filtered_hash)
+
+      # In a DST gap the anchor's wall-clock time rolls forward, and the temporary
+      # rule would lock to the rolled units for the whole interval. Pin the units
+      # the rule locks to DTSTART so the candidates match the rule's own (#581).
+      # The validations are set directly: the builder methods check alignment
+      # with the interval, which a lock taken from DTSTART always satisfies.
+      if schedule_start.hour != hour || schedule_start.min != min
+        pin_locked_unit(temp_rule, :hour, :hour_of_day, Validations::HourOfDay::Validation.new(hour))
+        pin_locked_unit(temp_rule, :min, :minute_of_hour, Validations::MinuteOfHour::Validation.new(min))
+        pin_locked_unit(temp_rule, :sec, :second_of_minute, Validations::SecondOfMinute::Validation.new(sec))
       end
+
+      IceCube::Schedule.new(schedule_start) do |s|
+        s.add_recurrence_rule(temp_rule)
+      end
+    end
+
+    def pin_locked_unit(rule, type, key, validation)
+      return unless rule.validations[:"base_#{type}"]
+      rule.replace_validations_for(key, [validation])
+      rule.clobber_base_validations(type)
     end
   end
 end

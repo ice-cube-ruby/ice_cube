@@ -157,6 +157,65 @@ module IceCube
           expect(schedule.next_occurrence(t0)).to eq(Time.zone.local(2013, 4, 30))
         end
 
+        it "should keep the start time of a weekly rule after a DST gap when queried from that day [#581]" do
+          Time.zone = "Europe/London"
+          schedule = Schedule.new(Time.zone.parse("2022-03-20 01:15"))
+          schedule.rrule Rule.weekly.day(:sunday)
+          expected = [
+            Time.zone.parse("2022-03-27 02:15"),
+            Time.zone.parse("2022-04-03 01:15"),
+            Time.zone.parse("2022-04-10 01:15")
+          ]
+
+          expect(schedule.next_occurrences(3, Time.zone.parse("2022-03-26 23:59:59"))).to eq(expected)
+          expect(schedule.occurrences_between(Time.zone.parse("2022-03-27 00:00"), Time.zone.parse("2022-04-11"))).to eq(expected)
+        end
+
+        it "should keep the start time of every day of a weekly rule after a DST gap [#581]" do
+          Time.zone = "America/New_York"
+          schedule = Schedule.new(Time.zone.parse("2022-03-06 02:30"))
+          schedule.rrule Rule.weekly.day(:sunday, :monday)
+
+          expect(schedule.next_occurrences(4, Time.zone.parse("2022-03-13 00:00"))).to eq([
+            Time.zone.parse("2022-03-13 03:30"),
+            Time.zone.parse("2022-03-14 02:30"),
+            Time.zone.parse("2022-03-20 02:30"),
+            Time.zone.parse("2022-03-21 02:30")
+          ])
+        end
+
+        [[-1, %w[03-28 04-04 04-11]], [1, %w[03-27 04-03 04-10]], [2, %w[03-28 04-04 04-11]]].each do |position, days|
+          it "should keep every week of a weekly rule with by_set_pos(#{position}) on time after a DST gap [#584]" do
+            Time.zone = "Europe/London"
+            new_schedule = lambda do
+              Schedule.new(Time.zone.parse("2022-03-20 01:15")) do |s|
+                s.rrule Rule.weekly.day(:sunday, :monday).by_set_pos(position)
+              end
+            end
+            # 01:15 doesn't exist on Sunday 27 March, so that day alone rolls forward.
+            expected = days.map { |day| Time.zone.parse("2022-#{day} #{(day == "03-27") ? "02:15" : "01:15"}") }
+
+            between = new_schedule.call.occurrences_between(Time.zone.parse("2022-03-27 00:00"), Time.zone.parse("2022-04-12"))
+            expect(between).to eq(expected)
+
+            following = new_schedule.call.next_occurrences(3, Time.zone.parse("2022-03-26 23:59:59"))
+            expect(following).to eq(expected)
+          end
+        end
+
+        it "should enumerate a daily rule with an interval, a day and by_set_pos over a DST gap [#584]" do
+          Time.zone = "America/New_York"
+          schedule = Schedule.new(Time.zone.parse("2022-03-06 02:30"))
+          schedule.rrule Rule.daily(7).day(:sunday).by_set_pos(1)
+
+          expect(schedule.occurrences(Time.zone.parse("2022-03-28"))).to eq([
+            Time.zone.parse("2022-03-06 02:30"),
+            Time.zone.parse("2022-03-13 03:30"),
+            Time.zone.parse("2022-03-20 02:30"),
+            Time.zone.parse("2022-03-27 02:30")
+          ])
+        end
+
         it "should exclude a date from a weekly schedule [#55]" do
           Time.zone = "Eastern Time (US & Canada)"
           t0 = Time.zone.local(2011, 12, 27, 14)

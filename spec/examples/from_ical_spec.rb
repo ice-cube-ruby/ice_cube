@@ -69,6 +69,18 @@ module IceCube
       expect(rule.to_s).to eq(IceCube::Rule.weekly.until(t).to_s)
     end
 
+    %w[America/New_York UTC Asia/Tokyo].each do |zone|
+      it "includes the whole UNTIL date in #{zone}", system_time_zone: zone do
+        rule = IceCube::Rule.from_ical("FREQ=DAILY;UNTIL=20160622")
+        schedule = IceCube::Schedule.new(Time.local(2016, 6, 20, 9))
+        schedule.add_recurrence_rule(rule)
+
+        expect(rule.until_time).to eql(Date.new(2016, 6, 22))
+        expect(schedule.all_occurrences.last).to eq(Time.local(2016, 6, 22, 9))
+        expect(rule.to_ical).to eq("FREQ=DAILY;UNTIL=20160622")
+      end
+    end
+
     it "should be able to parse a rule with a count date" do
       rule = IceCube::Rule.from_ical("FREQ=WEEKLY;COUNT=5")
       expect(rule).to eq(IceCube::Rule.weekly.count(5))
@@ -1277,6 +1289,59 @@ module IceCube
       it "should re-serialize a zone label as its IANA identifier" do
         schedule = IceCube::Schedule.from_ical "DTSTART;TZID=Eastern Time (US & Canada):20100510T090000"
         expect(schedule.to_ical).to eq("DTSTART;TZID=America/New_York:20100510T090000")
+      end
+    end
+    describe "DURATION" do
+      it "reads a top-level DURATION" do
+        schedule = IceCube::Schedule.from_ical "DTSTART:20190116T000000Z\nDURATION:PT1H"
+        expect(schedule.duration).to eq(3600)
+      end
+
+      it "reads a duration in weeks" do
+        schedule = IceCube::Schedule.from_ical "DTSTART:20190116T000000Z\nDURATION:P1W"
+        expect(schedule.duration).to eq(7 * 86_400)
+      end
+
+      it "reads days and times together" do
+        schedule = IceCube::Schedule.from_ical "DTSTART:20190116T000000Z\nDURATION:P2DT3H4M5S"
+        expect(schedule.duration).to eq(2 * 86_400 + 3 * 3_600 + 4 * 60 + 5)
+      end
+
+      it "reads DURATION inside a recurring VEVENT" do
+        schedule = IceCube::Schedule.from_ical <<~ICAL
+          BEGIN:VCALENDAR
+          BEGIN:VEVENT
+          DTSTART:20190116T000000Z
+          DURATION:PT1H30M
+          RRULE:FREQ=DAILY
+          END:VEVENT
+          END:VCALENDAR
+        ICAL
+        expect(schedule.duration).to eq(5400)
+      end
+
+      it "reads DURATION inside a VEVENT without rules" do
+        schedule = IceCube::Schedule.from_ical "BEGIN:VEVENT\nDTSTART:20190116T000000Z\nDURATION:P2D\nEND:VEVENT"
+        expect(schedule.duration).to eq(2 * 86_400)
+      end
+
+      it "keeps a DTEND when both DTEND and DURATION are given" do
+        schedule = IceCube::Schedule.from_ical "DTSTART:20190116T000000Z\nDTEND:20190116T020000Z\nDURATION:PT1H"
+        expect(schedule.duration).to eq(7200)
+      end
+
+      it "counts a nominal day across a DST change the way DTEND does" do
+        by_duration = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20260307T120000\nDURATION:P1D"
+        by_dtend = IceCube::Schedule.from_ical "DTSTART;TZID=America/New_York:20260307T120000\nDTEND;TZID=America/New_York:20260308T120000"
+        expect(by_duration.duration).to eq(by_dtend.duration)
+      end
+
+      ["P", "PT", "-PT1H", "P1H", "P1WT1H", "1H"].each do |value|
+        it "raises for the invalid DURATION #{value.inspect}" do
+          expect {
+            IceCube::Schedule.from_ical "DTSTART:20190116T000000Z\nDURATION:#{value}"
+          }.to raise_error(ArgumentError, /DURATION/)
+        end
       end
     end
   end

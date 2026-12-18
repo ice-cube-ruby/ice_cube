@@ -223,6 +223,16 @@ module IceCube
       enumerate_occurrences(begin_time, closing_time, options).to_a
     end
 
+    # Return an enumerator for occurrences between two times
+    #
+    # The enumerator shares iteration state with this schedule, so do not
+    # query the schedule (e.g. +first+, +next_occurrence+) while consuming it:
+    # doing so yields wrong occurrences. See
+    # https://github.com/ice-cube-ruby/ice_cube/issues/585
+    def occurrences_between_enumerator(begin_time, closing_time, options = {})
+      enumerate_occurrences(begin_time, closing_time, options)
+    end
+
     # Return a boolean indicating if an occurrence falls between two times
     def occurs_between?(begin_time, closing_time, options = {})
       enumerate_occurrences(begin_time, closing_time, options).next
@@ -429,7 +439,7 @@ module IceCube
     # and closing_time
     # Iteration is unrolled in pairs to skip duplicate times in end of DST
     def enumerate_occurrences(opening_time, closing_time = nil, options = {})
-      opening_time = TimeUtil.match_zone(opening_time, start_time)
+      opening_time = TimeUtil.match_zone(opening_time, start_time) || start_time
       closing_time = TimeUtil.match_zone(closing_time, start_time)
       opening_time += TimeUtil.subsec(start_time) - TimeUtil.subsec(opening_time)
       opening_time = start_time if opening_time < start_time

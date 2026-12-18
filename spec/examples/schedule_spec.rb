@@ -318,6 +318,88 @@ describe IceCube::Schedule do
     end
   end
 
+  describe :occurrences_between_enumerator do
+    it "should be equivalent to occurrences_between in terms of arrays" do
+      start_time = Time.now
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(3)
+      closing_time = start_time + 2 * IceCube::ONE_DAY
+
+      expect(schedule.occurrences_between_enumerator(start_time, closing_time)).to be_an(Enumerator)
+      expect(schedule.occurrences_between_enumerator(start_time, closing_time).to_a)
+        .to eq(schedule.occurrences_between(start_time, closing_time))
+    end
+
+    it "lazily yields occurrences from a non-terminating schedule" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily
+
+      enumerator = schedule.occurrences_between_enumerator(start_time, nil)
+
+      expect(enumerator.next).to eq(start_time)
+      expect(enumerator.next).to eq(start_time + IceCube::ONE_DAY)
+      expect(enumerator.next).to eq(start_time + 2 * IceCube::ONE_DAY)
+    end
+
+    it "includes occurrences that span the opening time when requested" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time, duration: IceCube::ONE_DAY)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(3)
+      opening_time = start_time + IceCube::ONE_DAY / 2
+      closing_time = start_time + IceCube::ONE_DAY
+
+      expect(schedule.occurrences_between_enumerator(opening_time, closing_time, spans: true).to_a)
+        .to eq([start_time, start_time + IceCube::ONE_DAY])
+    end
+
+    it "excludes occurrences outside both ends of the window" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(4)
+      opening_time = start_time + IceCube::ONE_DAY
+      closing_time = start_time + 2 * IceCube::ONE_DAY
+
+      expect(schedule.occurrences_between_enumerator(opening_time, closing_time).to_a)
+        .to eq([opening_time, closing_time])
+    end
+
+    it "defaults a nil opening time to the schedule start" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(4)
+      closing_time = start_time + IceCube::ONE_DAY
+
+      expect(schedule.occurrences_between(nil, closing_time)).to eq([start_time, closing_time])
+      expect(schedule.occurrences_between_enumerator(nil, closing_time).to_a)
+        .to eq([start_time, closing_time])
+      expect(schedule.occurs_between?(nil, closing_time)).to be true
+    end
+
+    it "keeps a nil closing time unbounded when the opening time is nil" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(3)
+
+      expect(schedule.occurrences_between(nil, nil)).to eq([
+        start_time,
+        start_time + IceCube::ONE_DAY,
+        start_time + 2 * IceCube::ONE_DAY
+      ])
+    end
+
+    it "defaults a nil opening time to the schedule start when matching spans" do
+      start_time = Time.utc(2020, 1, 1)
+      schedule = IceCube::Schedule.new(start_time, duration: IceCube::ONE_HOUR)
+      schedule.add_recurrence_rule IceCube::Rule.daily.count(4)
+      closing_time = start_time + IceCube::ONE_DAY
+
+      expect(schedule.occurrences_between(nil, closing_time, spans: true)).to eq([start_time, closing_time])
+      expect(schedule.occurring_between?(nil, closing_time)).to be true
+      expect(schedule.occurring_between?(nil, start_time - IceCube::ONE_DAY)).to be false
+    end
+  end
+
   describe :all_occurrences do
     it "has end times for each occurrence" do
       schedule = IceCube::Schedule.new(Time.now, duration: IceCube::ONE_HOUR)
@@ -801,6 +883,16 @@ describe IceCube::Schedule do
       schedule.exrule IceCube::Rule.daily.until(start + ONE_DAY)
       schedule.exrule IceCube::Rule.daily(3)
       expect(schedule.all_occurrences).to eq([2, 4, 5].map { |d| start + d * ONE_DAY })
+    end
+
+    it "resumes lazy enumeration after the last day of a date-only exception" do
+      noon = start + 12 * ONE_HOUR
+      schedule = IceCube::Schedule.new(noon)
+      schedule.rrule IceCube::Rule.daily
+      schedule.exrule IceCube::Rule.daily.until(Date.new(2026, 1, 2))
+
+      occurrences = schedule.occurrences_between_enumerator(noon, noon + 3 * ONE_DAY)
+      expect(occurrences.to_a).to eq([noon + 2 * ONE_DAY, noon + 3 * ONE_DAY])
     end
 
     it "counts exception occurrences independently of sparse inclusions and explicit exclusions" do
