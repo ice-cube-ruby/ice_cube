@@ -6,8 +6,7 @@
 #
 # Options:
 #   --lib DIR       directory holding the ice_cube.rb to measure (default: ./lib)
-#   --json          print one line of JSON instead of a table; CI appends these
-#                   lines to benchmarks/results.jsonl on the gh-pages branch
+#   --json          print one line of JSON instead of a table
 #   --time SECONDS  measuring time per scenario (default: 0.5)
 #   --only PATTERN  run only scenarios whose name includes PATTERN
 #

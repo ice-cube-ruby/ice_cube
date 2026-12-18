@@ -54,7 +54,9 @@ jobs:
     - run: bundle exec ruby benchmark/compare.rb --base tmp/benchmark-base
   benchmark-track:
     # Appends one line of results per master commit to
-    # benchmarks/results.jsonl on the gh-pages branch.
+    # benchmarks/results.jsonl on the gh-pages branch. Each commit is measured
+    # against the latest release on the same runner, because absolute times
+    # from different runners cannot be compared.
     if: github.event_name == 'push' && github.repository == 'ice-cube-ruby/ice_cube'
     runs-on: ubuntu-latest
     permissions:
@@ -63,6 +65,14 @@ jobs:
       group: benchmark-track
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0 # the release tags are needed to find the reference
+    - id: reference
+      run: echo "tag=$(git describe --tags --abbrev=0)" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ steps.reference.outputs.tag }}
+        path: tmp/benchmark-reference
     - uses: actions/checkout@v4
       with:
         ref: gh-pages
@@ -71,7 +81,11 @@ jobs:
       with:
         ruby-version: '3.4'
         bundler-cache: true
-    - run: bundle exec ruby benchmark/run.rb --json --time 1 > tmp/benchmark-result.json
+    - run: >
+        bundle exec ruby benchmark/compare.rb
+        --base tmp/benchmark-reference
+        --base-label ${{ steps.reference.outputs.tag }}
+        --json tmp/benchmark-result.json
     - name: Publish results to gh-pages
       working-directory: tmp/gh-pages
       run: |
