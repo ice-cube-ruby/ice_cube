@@ -42,6 +42,9 @@ module IceCube
         # Build the full candidate set for this interval, then map the selected
         # occurrence to positive/negative positions.
         occurrences = new_schedule.occurrences_between(start_of_year, end_of_year)
+        # Only day-level candidate sets are de-duplicated; rules that expand hours,
+        # minutes or seconds may legitimately visit the repeated hour twice.
+        occurrences = Validations::BySetPosHelper.unique_local_times(occurrences) if type == :day
 
         index = occurrences.index(step_time)
         if index.nil?

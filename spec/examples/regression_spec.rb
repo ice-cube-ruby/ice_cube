@@ -216,6 +216,23 @@ module IceCube
           ])
         end
 
+        it "should keep every week of a weekly rule with by_set_pos when the clocks go back [#597]" do
+          Time.zone = "Europe/London"
+          schedule = Schedule.new(Time.zone.parse("2022-10-02 01:00"))
+          schedule.rrule Rule.weekly.day(:sunday, :tuesday, :wednesday).by_set_pos(2)
+
+          dates = schedule.occurrences(Time.zone.parse("2022-11-15 23:00")).map { |t| t.strftime("%m-%d") }
+          expect(dates).to eq(%w[10-04 10-11 10-18 10-25 11-01 11-08 11-15])
+        end
+
+        it "should count a repeated local time once in a monthly rule with by_set_pos [#597]" do
+          Time.zone = "Europe/London"
+          schedule = Schedule.new(Time.zone.parse("2022-10-01 01:00"))
+          schedule.rrule Rule.monthly.day(:sunday).by_set_pos(-2)
+
+          expect(schedule.occurrences(Time.zone.parse("2022-10-31 23:00"))).to eq([Time.zone.parse("2022-10-23 01:00")])
+        end
+
         it "should exclude a date from a weekly schedule [#55]" do
           Time.zone = "Eastern Time (US & Canada)"
           t0 = Time.zone.local(2011, 12, 27, 14)
