@@ -146,6 +146,41 @@ module IceCubeBenchmark
     -> { s.previous_occurrence(from) }
   end
 
+  scenario "hourly: previous_occurrences(100) 1 year after start" do
+    s = schedule(UTC_START, IceCube::Rule.hourly(6))
+    from = UTC_START + 365 * 86_400
+    -> { s.previous_occurrences(100, from) }
+  end
+
+  # Occurrences are a year apart, so a search backward from the query time
+  # has a long way to go before it finds one.
+  scenario "yearly: previous_occurrence 11 months after the last one" do
+    s = schedule(UTC_START, IceCube::Rule.yearly)
+    from = Time.utc(2030, 12, 1, 9, 0, 0)
+    -> { s.previous_occurrence(from) }
+  end
+
+  # A count rule has to be enumerated from start_time to count its occurrences.
+  scenario "daily + count: previous_occurrence after the last one" do
+    s = schedule(UTC_START, IceCube::Rule.daily.count(1000))
+    from = UTC_START + 1500 * 86_400
+    -> { s.previous_occurrence(from) }
+  end
+
+  # Asks for more occurrences than exist, so every one of them is returned.
+  scenario "minutely + until: previous_occurrences(5000) with 1008 existing" do
+    s = schedule(UTC_START, IceCube::Rule.minutely(10).until(UTC_START + 7 * 86_400 - 1))
+    from = UTC_START + 8 * 86_400
+    -> { s.previous_occurrences(5000, from) }
+  end
+
+  scenario "daily + exception rule: previous_occurrence 3 years after start" do
+    s = schedule(UTC_START, IceCube::Rule.daily)
+    s.add_exception_rule(IceCube::Rule.weekly.day(:saturday, :sunday))
+    from = UTC_START + 3 * 365 * 86_400
+    -> { s.previous_occurrence(from) }
+  end
+
   scenario "daily with duration: occurring_at? 1 year after start" do
     s = IceCube::Schedule.new(UTC_START, duration: 3600)
     s.add_recurrence_rule(IceCube::Rule.daily)
@@ -187,6 +222,12 @@ module IceCubeBenchmark
       s = schedule(ZONE_START, IceCube::Rule.hourly)
       from = ZONE_START + 300 * 86_400
       -> { s.occurrences_between(from, from + 31 * 86_400) }
+    end
+
+    scenario "TimeWithZone, daily: previous_occurrence 3 years after start" do
+      s = schedule(ZONE_START, IceCube::Rule.daily)
+      from = ZONE_START + 3 * 365 * 86_400
+      -> { s.previous_occurrence(from) }
     end
   end
 
