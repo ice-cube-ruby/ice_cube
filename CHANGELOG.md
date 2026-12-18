@@ -4,13 +4,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [UNRELEASED]
+## [Unreleased]
+### Added
+- `from_ical` reads `VEVENT` components, including recurring events and `RECURRENCE-ID` overrides. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
+- Add `IceCube::Schedule#occurrences_between_enumerator` for lazily enumerating occurrences between two times. ([#580](https://github.com/ice-cube-ruby/ice_cube/pull/580)) by [@krzysiek1507](https://github.com/krzysiek1507)
+- Benchmark suite (`bundle exec rake benchmark`), with a CI job that compares each pull request's speed and allocations against the base branch and a record of results for every commit to master. ([#599](https://github.com/ice-cube-ruby/ice_cube/pull/599)) by [@pacso](https://github.com/pacso)
+- Chart of the recorded benchmark results, published with them at https://ice-cube-ruby.github.io/ice_cube/benchmarks/. ([#600](https://github.com/ice-cube-ruby/ice_cube/pull/600)) by [@pacso](https://github.com/pacso)
+
+### Changed
+- `previous_occurrence` and `previous_occurrences` search backward from the given time instead of enumerating every occurrence since `start_time`, which makes them much faster for long-running schedules. ([#593](https://github.com/ice-cube-ruby/ice_cube/pull/593)) by [@jonhyman](https://github.com/jonhyman) and [@jasonpenny](https://github.com/jasonpenny)
+- `from_ical` ignores components other than `VCALENDAR` and `VEVENT`, and raises an `ArgumentError` for calendars a single schedule cannot represent, such as two recurring events. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
+
+### Fixed
+- Default a nil opening time in occurrence range queries to the schedule start time. ([#587](https://github.com/ice-cube-ruby/ice_cube/pull/587)) by [@krzysiek1507](https://github.com/krzysiek1507)
+- `NullI18n` raised a `NameError` loading its translations when the `i18n` gem is not installed. ([#590](https://github.com/ice-cube-ruby/ice_cube/pull/590)) by [@a-abdellatif98](https://github.com/a-abdellatif98)
+- Date-only iCalendar `UNTIL` values now include the entire last day and serialize as dates. For these rules, `until_time` returns a `Date` instead of a `Time`. ([#594](https://github.com/ice-cube-ruby/ice_cube/pull/594)) by [@addielaruee](https://github.com/addielaruee)
+- `from_ical` reads the `DURATION` property, both at the top level and inside a `VEVENT`, instead of giving the schedule a duration of 0. An invalid duration value raises an `ArgumentError`. ([#589](https://github.com/ice-cube-ruby/ice_cube/pull/589)) by [@driftwright](https://github.com/driftwright)
+- A weekly rule with days no longer moves every later occurrence an hour forward when occurrences are queried from the day of a DST gap that skips its start time, and with `by_set_pos` it no longer drops weeks after that gap. ([#584](https://github.com/ice-cube-ruby/ice_cube/pull/584)) by [@Asimmirzac](https://github.com/Asimmirzac)
+
+## [0.18.0] - 2026-12-05
 ### Added
 - Support for BYSETPOS with all rule frequencies (yearly, monthly, weekly, daily, hourly, minutely, secondly). ([#449](https://github.com/ice-cube-ruby/ice_cube/pull/449)) by [@nehresma](https://github.com/nehresma) and [@NicolasMarlier](https://github.com/NicolasMarlier)
 
 ### Changed
+- iCal time zone handling: `to_ical` writes IANA `TZID`s (or floating times for system-local times) instead of zone abbreviations, and `from_ical` now honours `TZID`. ([#569](https://github.com/ice-cube-ruby/ice_cube/pull/569)) by [@sergioisidoro](https://github.com/sergioisidoro) and [@pacso](https://github.com/pacso)
 - Updated CI test matrix to support Rails 7.2, 8.0, 8.1 and Ruby 3.2, 3.3, 3.4, 4.0. ([#565](https://github.com/ice-cube-ruby/ice_cube/pull/565)) by [@nehresma](https://github.com/nehresma) and [@pacso](https://github.com/pacso)
 - Added backwards compatibility for Ruby 2.6+ by replacing anonymous block arguments with explicit block parameters and adding Rails/Ruby version compatibility exclusions in CI test matrix. ([#562](https://github.com/ice-cube-ruby/ice_cube/pull/562)) by [@scpike](https://github.com/scpike)
+
+### Deprecated
+- `IceCube::TimeUtil.hash(time)` is deprecated in favour of `IceCube::TimeUtil.time_hash(time)`. ([#577](https://github.com/ice-cube-ruby/ice_cube/pull/577)) by [@pacso](https://github.com/pacso)
+
+### Fixed
+- `IceCube::TimeUtil.hash` no longer shadows `Module#hash`, so the module can be hashed, used as a `Hash` key or added to a `Set` again. ([#577](https://github.com/ice-cube-ruby/ice_cube/pull/577)) by [@pacso](https://github.com/pacso)
+- Adding, checking and enumerating exception times no longer slows down quadratically with the number of exception times. ([#572](https://github.com/ice-cube-ruby/ice_cube/pull/572)) by [@xulkrnan](https://github.com/xulkrnan)
 
 ## [0.17.0] - 2024-07-18
 ### Added
@@ -337,7 +363,9 @@ NOTE: the commit for the _v0.13.0_ release tag incorrectly says _Release 0.13.1_
 ### Fixed
 - Fixed next occurrence to work on never-ending schedules ([#11](https://github.com/seejohnrun/ice_cube/pull/11))
 
-[Unreleased]: https://github.com/seejohnrun/ice_cube/compare/v0.16.4...HEAD
+[Unreleased]: https://github.com/ice-cube-ruby/ice_cube/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/ice-cube-ruby/ice_cube/compare/v0.17.0...v0.18.0
+[0.17.0]: https://github.com/ice-cube-ruby/ice_cube/compare/v0.16.4...v0.17.0
 [0.16.4]: https://github.com/seejohnrun/ice_cube/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/seejohnrun/ice_cube/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/seejohnrun/ice_cube/compare/v0.16.1...v0.16.2
