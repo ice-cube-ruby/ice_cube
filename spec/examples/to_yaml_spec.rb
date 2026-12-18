@@ -356,6 +356,13 @@ module IceCube
       expect(rule.until_time).to eq(t1)
     end
 
+    it "should be able to bring a Rule to_yaml and back with an until Occurrence" do
+      t1 = Time.utc(2010, 1, 1, 9)
+      rule = Rule.daily.until(Occurrence.new(t1, t1 + ONE_HOUR))
+      expect(rule.until_time).to equal(t1)
+      expect(Rule.from_yaml(rule.to_yaml)).to eq(Rule.daily.until(t1))
+    end
+
     it "should be able to bring a Rule to_yaml and back with an undefined week start" do
       rule = Rule.weekly(2)
       rule = Rule.from_yaml rule.to_yaml

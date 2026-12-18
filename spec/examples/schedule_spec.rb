@@ -938,7 +938,7 @@ describe IceCube::Schedule do
       expect(schedule.all_occurrences).to eq([t0, t0 + 2 * ONE_HOUR])
     end
 
-    it "should accept an occurrence and still serialize [#494]" do
+    it "should accept an occurrence and still serialize" do
       schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1), duration: ONE_HOUR)
       schedule.rrule IceCube::Rule.hourly.count(3)
       schedule.extime schedule.next_occurrence(t0)

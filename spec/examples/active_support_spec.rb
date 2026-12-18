@@ -22,7 +22,7 @@ module IceCube
       expect(schedule.all_occurrences).to eq([t0])
     end
 
-    it "serializes an exception time given as an occurrence in the schedule's time zone [#494]" do
+    it "serializes an exception time given as an occurrence in the schedule's time zone" do
       schedule = Schedule.new(t0 = Time.zone.parse("2010-02-05 05:00:00"))
       schedule.add_recurrence_rule Rule.daily.count(3)
       schedule.add_exception_time schedule.next_occurrence(t0)

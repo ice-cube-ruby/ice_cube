@@ -9,6 +9,7 @@ module IceCube
     deprecated_alias :until_date, :until_time
 
     def until(time)
+      time = time.to_time if Occurrence === time
       replace_validations_for(:until, time.nil? ? nil : [Validation.new(time)])
       self
     end
