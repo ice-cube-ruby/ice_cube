@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `from_ical` reads `VEVENT` components, including recurring events and `RECURRENCE-ID` overrides. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
 - Add `IceCube::Schedule#occurrences_between_enumerator` for lazily enumerating occurrences between two times. ([#580](https://github.com/ice-cube-ruby/ice_cube/pull/580)) by [@krzysiek1507](https://github.com/krzysiek1507)
+- Benchmark suite (`bundle exec rake benchmark`), with a CI job that compares each pull request's speed and allocations against the base branch and a record of results for every commit to master. ([#599](https://github.com/ice-cube-ruby/ice_cube/pull/599)) by [@pacso](https://github.com/pacso)
 
 ### Changed
 - `from_ical` ignores components other than `VCALENDAR` and `VEVENT`, and raises an `ArgumentError` for calendars a single schedule cannot represent, such as two recurring events. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)

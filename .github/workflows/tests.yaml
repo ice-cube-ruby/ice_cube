@@ -36,6 +36,52 @@ jobs:
         ruby-version: '3.4'
         bundler-cache: true
     - run: bundle exec standardrb
+  benchmark:
+    # Advisory for now: regressions are reported in the job summary and as
+    # warnings. Add --fail-on-regression below to make them fail the build.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.base_ref }}
+        path: tmp/benchmark-base
+    - uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: '3.4'
+        bundler-cache: true
+    - run: bundle exec ruby benchmark/compare.rb --base tmp/benchmark-base
+  benchmark-track:
+    # Appends one line of results per master commit to
+    # benchmarks/results.jsonl on the gh-pages branch.
+    if: github.event_name == 'push' && github.repository == 'ice-cube-ruby/ice_cube'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: benchmark-track
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+      with:
+        ref: gh-pages
+        path: tmp/gh-pages
+    - uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: '3.4'
+        bundler-cache: true
+    - run: bundle exec ruby benchmark/run.rb --json --time 1 > tmp/benchmark-result.json
+    - name: Publish results to gh-pages
+      working-directory: tmp/gh-pages
+      run: |
+        mkdir -p benchmarks
+        cat ../benchmark-result.json >> benchmarks/results.jsonl
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add benchmarks/results.jsonl
+        git commit -m "Benchmark results for ${GITHUB_SHA::7}"
+        git push
   test:
     needs:
       - changelog
