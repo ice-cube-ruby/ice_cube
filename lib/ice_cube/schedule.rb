@@ -192,16 +192,21 @@ module IceCube
 
     # The previous occurrence from a given time
     def previous_occurrence(from)
-      from = TimeUtil.match_zone(from, start_time) or raise ArgumentError, "Time required, got #{from.inspect}"
-      return nil if from <= start_time
-      enumerate_occurrences(start_time, from - 1).to_a.last
+      previous_occurrences(1, from).last
     end
 
     # The previous n occurrences before a given time
     def previous_occurrences(num, from)
       from = TimeUtil.match_zone(from, start_time) or raise ArgumentError, "Time required, got #{from.inspect}"
       return [] if from <= start_time
-      a = enumerate_occurrences(start_time, from - 1).to_a
+      closing_time = from - 1
+      a = if num.is_a?(Integer) && num >= 1 && !full_required?
+        search_back_for_occurrences(num, closing_time)
+      else
+        # Count rules always enumerate from start_time, so a backward search
+        # would repeat the full enumeration for each window.
+        enumerate_occurrences(start_time, closing_time).to_a
+      end
       (a.size > num) ? a[-1 * num, a.size] : a
     end
 
@@ -433,6 +438,30 @@ module IceCube
     def reset
       @all_recurrence_rules.each(&:reset)
       @all_exception_rules.each(&:reset)
+    end
+
+    # Find at least num occurrences up to closing_time, or all of them if
+    # there are fewer, without enumerating from start_time. Step back from
+    # closing_time in windows that start at one day and double each time.
+    # Each window ends where the previous one begins, so each occurrence is
+    # enumerated once. Return the occurrences found, in order.
+    def search_back_for_occurrences(num, closing_time)
+      found = []
+      window_closing = closing_time
+      step = ONE_DAY
+      loop do
+        opening_time = [window_closing - step, start_time].max
+        # Use the subsecond of start_time, as enumerate_occurrences does, so
+        # that the next window can exclude opening_time exactly.
+        opening_time += TimeUtil.subsec(start_time) - TimeUtil.subsec(opening_time)
+        window = enumerate_occurrences(opening_time, window_closing).to_a
+        # Times at the closing of a later window are in the window before it.
+        window.reject! { |t| t >= window_closing } unless window_closing == closing_time
+        found = window + found
+        return found if found.size >= num || opening_time <= start_time
+        window_closing = opening_time
+        step *= 2
+      end
     end
 
     # Find all of the occurrences for the schedule between opening_time
