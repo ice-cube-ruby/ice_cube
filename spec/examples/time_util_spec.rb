@@ -92,6 +92,16 @@ module IceCube
       end
     end
 
+    describe :ensure_time do
+      it "returns the start time of an occurrence" do
+        start_time = Time.utc(2014, 4, 4, 10, 30, 0)
+        occurrence = Occurrence.new(start_time, start_time + ONE_HOUR)
+
+        time = TimeUtil.ensure_time(occurrence)
+        expect(time).to equal(start_time)
+      end
+    end
+
     describe :deserialize_time do
       it "supports ISO8601 time strings" do
         expect(TimeUtil.deserialize_time("2014-04-04T18:30:00+08:00")).to eq(Time.utc(2014, 4, 4, 10, 30, 0))
