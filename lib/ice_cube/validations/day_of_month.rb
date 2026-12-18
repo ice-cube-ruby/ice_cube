@@ -5,6 +5,9 @@ module IceCube
         unless day.is_a?(Integer)
           raise ArgumentError, "expecting Integer value for day, got #{day.inspect}"
         end
+        if day.zero? || day.abs > 31
+          raise ArgumentError, "expecting day between 1 and 31 or -31 and -1, got #{day.inspect}"
+        end
         verify_alignment(day, :day, :day_of_month) { |error| raise error }
         validations_for(:day_of_month) << Validation.new(day)
       end

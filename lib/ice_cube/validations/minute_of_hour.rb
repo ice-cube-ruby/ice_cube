@@ -6,6 +6,10 @@ module IceCube
           raise ArgumentError, "expecting Integer value for minute, got #{minute.inspect}"
         end
 
+        unless minute.between?(-60, 59)
+          raise ArgumentError, "expecting minute between -60 and 59, got #{minute.inspect}"
+        end
+
         verify_alignment(minute, :min, :minute_of_hour) { |error| raise error }
 
         validations_for(:minute_of_hour) << Validation.new(minute)
