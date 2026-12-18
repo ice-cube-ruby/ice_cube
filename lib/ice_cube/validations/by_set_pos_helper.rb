@@ -145,6 +145,18 @@ module IceCube
       end
     end
 
+    # When the clocks go back a local time occurs twice. RFC 5545 3.3.5 says a
+    # repeated local time refers to its first occurrence, so the candidates for
+    # week, month and year intervals count it once. Otherwise the second copy
+    # shifts the position of every later candidate. Callers only use this for
+    # day-level candidate sets, because rules that expand hours, minutes or
+    # seconds may run through the repeated hour and need both occurrences.
+    def unique_local_times(occurrences)
+      occurrences.uniq do |t|
+        [t.year, t.month, t.day, t.hour, t.min, t.sec, TimeUtil.subsec(t)]
+      end
+    end
+
     def pin_locked_unit(rule, type, key, validation)
       return unless rule.validations[:"base_#{type}"]
       rule.replace_validations_for(key, [validation])
