@@ -57,6 +57,7 @@ jobs:
     # benchmarks/results.jsonl on the gh-pages branch. Each commit is measured
     # against the latest release on the same runner, because absolute times
     # from different runners cannot be compared.
+    # benchmark/chart.html is published beside it as the page that charts them.
     if: github.event_name == 'push' && github.repository == 'ice-cube-ruby/ice_cube'
     runs-on: ubuntu-latest
     permissions:
@@ -91,9 +92,10 @@ jobs:
       run: |
         mkdir -p benchmarks
         cat ../benchmark-result.json >> benchmarks/results.jsonl
+        cp ../../benchmark/chart.html benchmarks/index.html
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-        git add benchmarks/results.jsonl
+        git add benchmarks
         git commit -m "Benchmark results for ${GITHUB_SHA::7}"
         git push
   test:
