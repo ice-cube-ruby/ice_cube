@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<!--
+  Charts the benchmark results recorded for each commit to master.
+
+  CI copies this file to benchmarks/index.html on the gh-pages branch, next to
+  benchmarks/results.jsonl, which it reads. To preview it, serve a directory
+  holding this file and a results.jsonl, for example with
+  `python3 -m http.server 8000`. Add ?src=other.jsonl to read another file
+  from the same directory.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ice_cube benchmarks</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9;
+    --surface: #ffffff;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --grid: #e7e7e7;
+    --axis: #c2c2c2;
+    --border: rgba(11, 11, 11, 0.10);
+    --series-time: #257de0;
+    --series-allocations: #f47230;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b;
+      --surface: #191919;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --grid: #303030;
+      --axis: #474747;
+      --border: rgba(255, 255, 255, 0.10);
+      --series-time: #338ced;
+      --series-allocations: #e76624;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: var(--page);
+    color: var(--text-primary);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1400px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 4px; }
+  .secondary { color: var(--text-secondary); }
+  a { color: inherit; }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+    margin: 20px 0 16px;
+  }
+  .controls label { color: var(--text-secondary); }
+  .controls select, .controls input {
+    font: inherit;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--axis);
+    border-radius: 6px;
+    padding: 4px 8px;
+    margin-left: 6px;
+  }
+  .legend { display: flex; gap: 16px; margin-left: auto; color: var(--text-secondary); }
+  .key {
+    display: inline-block;
+    width: 14px;
+    height: 2px;
+    border-radius: 1px;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  .key.time { background: var(--series-time); }
+  .key.allocations { background: var(--series-allocations); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 14px 10px;
+    min-width: 0;
+  }
+  .card h2 {
+    font-size: 13px;
+    font-weight: 600;
+    margin: 0 0 4px;
+    overflow-wrap: anywhere;
+  }
+  .latest {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+  }
+  .latest strong { color: var(--text-primary); font-weight: 600; }
+  svg { display: block; width: 100%; outline: none; cursor: crosshair; }
+  svg:focus-visible { outline: 2px solid var(--series-time); outline-offset: 2px; border-radius: 4px; }
+  svg text {
+    font-size: 10.5px;
+    fill: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .baseline { stroke: var(--axis); stroke-width: 1; }
+  .crosshair { stroke: var(--axis); stroke-width: 1; }
+  .reference-change { stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 6 4; }
+  .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .line.time { stroke: var(--series-time); }
+  .line.allocations { stroke: var(--series-allocations); }
+  .dot { stroke: var(--surface); stroke-width: 2; }
+  .dot.time { fill: var(--series-time); }
+  .dot.allocations { fill: var(--series-allocations); }
+
+  .tooltip {
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+    padding: 8px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .tooltip[hidden] { display: none; }
+  .tooltip .row { display: flex; align-items: baseline; gap: 6px; }
+  .tooltip .row .key { align-self: center; margin-right: 0; }
+  .tooltip strong { font-weight: 600; min-width: 52px; }
+
+  details { margin-top: 24px; }
+  summary { cursor: pointer; }
+  .table-scroll { overflow-x: auto; margin-top: 10px; }
+  table { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+  th, td { padding: 5px 10px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th { color: var(--text-secondary); font-weight: 500; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  td { font-variant-numeric: tabular-nums; }
+  footer { margin-top: 20px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ice_cube benchmarks</h1>
+  <p class="secondary">
+    Each commit to master, measured against the latest release on the same runner.
+    0% is the same as the release, and lower is better.
+  </p>
+  <p class="secondary" id="status">Loading results…</p>
+
+  <div class="controls">
+    <label>Commits
+      <select id="range">
+        <option value="30">Last 30</option>
+        <option value="100">Last 100</option>
+        <option value="all">All</option>
+      </select>
+    </label>
+    <label>Scenario
+      <input id="filter" type="search" placeholder="Filter by name">
+    </label>
+    <div class="legend" aria-hidden="true">
+      <span><span class="key time"></span>Time per call</span>
+      <span><span class="key allocations"></span>Allocations per call</span>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <details>
+    <summary>Latest results as a table</summary>
+    <div class="table-scroll"><table id="table"></table></div>
+  </details>
+
+  <footer class="secondary">
+    Time is noisy: a single commit can move a few percent with no real change.
+    Allocations are exact. <a id="raw" href="results.jsonl">Raw data</a>
+  </footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var REPOSITORY = "https://github.com/ice-cube-ruby/ice_cube";
+  var SERIES = [
+    {key: "time", label: "Time"},
+    {key: "allocations", label: "Allocations"}
+  ];
+  var CHART_HEIGHT = 132;
+  var MARGIN = {top: 16, right: 10, bottom: 20, left: 44};
+
+  var source = new URLSearchParams(location.search).get("src") || "results.jsonl";
+  // Only read files that sit next to this page.
+  if (!/^[\w.-]+$/.test(source)) source = "results.jsonl";
+
+  var statusEl = document.getElementById("status");
+  var gridEl = document.getElementById("grid");
+  var tableEl = document.getElementById("table");
+  var rangeEl = document.getElementById("range");
+  var filterEl = document.getElementById("filter");
+  document.getElementById("raw").setAttribute("href", source);
+
+  var runs = [];
+
+  // --- Helpers ---------------------------------------------------------------
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function svg(tag, attributes) {
+    var node = document.createElementNS(SVG_NS, tag);
+    Object.keys(attributes || {}).forEach(function (name) {
+      node.setAttribute(name, attributes[name]);
+    });
+    return node;
+  }
+
+  function isNumber(value) {
+    return typeof value === "number" && isFinite(value);
+  }
+
+  function formatPercent(value) {
+    if (!isNumber(value)) return "n/a";
+    var rounded = Math.round(value * 10) / 10;
+    var sign = rounded > 0 ? "+" : rounded < 0 ? "\u2212" : "";
+    return sign + Math.abs(rounded).toFixed(1) + "%";
+  }
+
+  function formatTick(value) {
+    var sign = value > 0 ? "+" : value < 0 ? "\u2212" : "";
+    return sign + Math.abs(value) + "%";
+  }
+
+  function formatSeconds(seconds) {
+    if (!isNumber(seconds)) return "n/a";
+    return seconds >= 1e-3 ? (seconds * 1e3).toFixed(2) + " ms" : (seconds * 1e6).toFixed(2) + " \u00b5s";
+  }
+
+  function formatCount(count) {
+    return isNumber(count) ? count.toLocaleString("en-US") : "n/a";
+  }
+
+  function formatDate(iso) {
+    var date = new Date(iso);
+    if (isNaN(date)) return "";
+    return date.toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
+  }
+
+  function shortCommit(run) {
+    return typeof run.commit === "string" ? run.commit.slice(0, 7) : "unknown";
+  }
+
+  function referenceName(run) {
+    return run.reference && typeof run.reference.name === "string" ? run.reference.name : "";
+  }
+
+  // Percentage change against the reference, or null when it was not measured.
+  function change(result, key) {
+    if (!result || result.error) return null;
+    var value;
+    if (key === "time") {
+      if (!isNumber(result.seconds) || !isNumber(result.reference_seconds) || result.reference_seconds <= 0) return null;
+      value = result.seconds / result.reference_seconds;
+    } else {
+      if (!isNumber(result.allocations) || !isNumber(result.reference_allocations) || result.reference_allocations <= 0) return null;
+      value = result.allocations / result.reference_allocations;
+    }
+    return (value - 1) * 100;
+  }
+
+  function visibleRuns() {
+    return rangeEl.value === "all" ? runs : runs.slice(-Number(rangeEl.value));
+  }
+
+  function scenarioNames(visible) {
+    var names = [];
+    var seen = Object.create(null);
+    // The latest run sets the order; older runs add scenarios since removed.
+    visible.slice().reverse().forEach(function (run) {
+      Object.keys(run.results || {}).forEach(function (name) {
+        if (!seen[name]) {
+          seen[name] = true;
+          names.push(name);
+        }
+      });
+    });
+    return names;
+  }
+
+  // A y scale that always includes 0 and at least ±10%, on round tick values.
+  function yScale(values) {
+    var low = Math.min.apply(null, values.concat([-10]));
+    var high = Math.max.apply(null, values.concat([10]));
+    var steps = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
+    var step = steps[steps.length - 1];
+    for (var i = 0; i < steps.length; i++) {
+      if ((high - low) / steps[i] <= 3) {
+        step = steps[i];
+        break;
+      }
+    }
+    low = Math.floor(low / step) * step;
+    high = Math.ceil(high / step) * step;
+    var ticks = [];
+    for (var tick = low; tick <= high + 1e-9; tick += step) ticks.push(tick);
+    return {low: low, high: high, ticks: ticks};
+  }
+
+  // --- One scenario's chart --------------------------------------------------
+
+  function buildCard(name, visible) {
+    var card = el("section", "card");
+    card.appendChild(el("h2", "", name));
+
+    var points = visible.map(function (run) {
+      var result = (run.results || {})[name];
+      return {
+        run: run,
+        result: result,
+        time: change(result, "time"),
+        allocations: change(result, "allocations")
+      };
+    });
+
+    var latest = null;
+    for (var i = points.length - 1; i >= 0; i--) {
+      if (points[i].result && !points[i].result.error) {
+        latest = points[i];
+        break;
+      }
+    }
+
+    var latestEl = el("div", "latest");
+    SERIES.forEach(function (series) {
+      var item = el("span");
+      item.appendChild(el("span", "key " + series.key));
+      item.appendChild(document.createTextNode(series.label + " "));
+      item.appendChild(el("strong", "", formatPercent(latest ? latest[series.key] : null)));
+      var raw = latest
+        ? (series.key === "time" ? formatSeconds(latest.result.seconds) : formatCount(latest.result.allocations))
+        : "n/a";
+      item.appendChild(document.createTextNode(" (" + raw + ")"));
+      latestEl.appendChild(item);
+    });
+    card.appendChild(latestEl);
+
+    var chart = svg("svg", {height: CHART_HEIGHT, tabindex: "0", role: "img"});
+    chart.setAttribute(
+      "aria-label",
+      name + ": change against the release for each commit. Use the left and right arrow keys to read each commit."
+    );
+    card.appendChild(chart);
+
+    var tooltip = el("div", "tooltip");
+    tooltip.hidden = true;
+    card.appendChild(tooltip);
+
+    card.draw = function () {
+      drawChart(chart, tooltip, card, points);
+    };
+    return card;
+  }
+
+  function drawChart(chart, tooltip, card, points) {
+    while (chart.firstChild) chart.removeChild(chart.firstChild);
+
+    var width = Math.max(chart.clientWidth || card.clientWidth - 28, 160);
+    chart.setAttribute("viewBox", "0 0 " + width + " " + CHART_HEIGHT);
+    var plotLeft = MARGIN.left;
+    var plotRight = width - MARGIN.right;
+    var plotTop = MARGIN.top;
+    var plotBottom = CHART_HEIGHT - MARGIN.bottom;
+
+    var values = [];
+    points.forEach(function (point) {
+      SERIES.forEach(function (series) {
+        if (isNumber(point[series.key])) values.push(point[series.key]);
+      });
+    });
+    var scale = yScale(values);
+
+    function x(index) {
+      if (points.length === 1) return (plotLeft + plotRight) / 2;
+      return plotLeft + (index / (points.length - 1)) * (plotRight - plotLeft);
+    }
+    function y(value) {
+      return plotBottom - ((value - scale.low) / (scale.high - scale.low)) * (plotBottom - plotTop);
+    }
+
+    scale.ticks.forEach(function (tick) {
+      chart.appendChild(svg("line", {
+        class: tick === 0 ? "baseline" : "gridline",
+        x1: plotLeft, x2: plotRight, y1: y(tick), y2: y(tick)
+      }));
+      var label = svg("text", {x: plotLeft - 6, y: y(tick) + 3.5, "text-anchor": "end"});
+      label.textContent = formatTick(tick);
+      chart.appendChild(label);
+    });
+
+    if (points.length > 0) {
+      var first = svg("text", {x: plotLeft, y: CHART_HEIGHT - 5, "text-anchor": "start"});
+      first.textContent = formatDate(points[0].run.recorded_at);
+      chart.appendChild(first);
+      if (points.length > 1) {
+        var last = svg("text", {x: plotRight, y: CHART_HEIGHT - 5, "text-anchor": "end"});
+        last.textContent = formatDate(points[points.length - 1].run.recorded_at);
+        chart.appendChild(last);
+      }
+    }
+
+    // A new release changes what 0% means, so mark it and break the lines.
+    var breaks = Object.create(null);
+    for (var i = 1; i < points.length; i++) {
+      var name = referenceName(points[i].run);
+      if (name !== referenceName(points[i - 1].run)) {
+        breaks[i] = true;
+        chart.appendChild(svg("line", {
+          class: "reference-change", x1: x(i), x2: x(i), y1: plotTop, y2: plotBottom
+        }));
+        var anchor = x(i) > (plotLeft + plotRight) / 2 ? "end" : "start";
+        var marker = svg("text", {x: x(i) + (anchor === "end" ? -4 : 4), y: plotTop - 5, "text-anchor": anchor});
+        marker.textContent = name ? "vs " + name : "";
+        chart.appendChild(marker);
+      }
+    }
+
+    var showEveryDot = points.length <= 12;
+    SERIES.forEach(function (series) {
+      var path = "";
+      var drawing = false;
+      var lastIndex = -1;
+      points.forEach(function (point, index) {
+        var value = point[series.key];
+        if (!isNumber(value)) {
+          drawing = false;
+          return;
+        }
+        if (breaks[index]) drawing = false;
+        path += (drawing ? "L" : "M") + x(index).toFixed(1) + " " + y(value).toFixed(1);
+        drawing = true;
+        lastIndex = index;
+      });
+      if (path) chart.appendChild(svg("path", {class: "line " + series.key, d: path}));
+      points.forEach(function (point, index) {
+        if (!isNumber(point[series.key])) return;
+        if (showEveryDot || index === lastIndex) {
+          chart.appendChild(svg("circle", {
+            class: "dot " + series.key, cx: x(index), cy: y(point[series.key]), r: 4
+          }));
+        }
+      });
+    });
+
+    var crosshair = svg("line", {class: "crosshair", y1: plotTop, y2: plotBottom, visibility: "hidden"});
+    chart.appendChild(crosshair);
+
+    var active = -1;
+
+    function show(index) {
+      if (points.length === 0) return;
+      active = Math.max(0, Math.min(points.length - 1, index));
+      var point = points[active];
+      crosshair.setAttribute("x1", x(active));
+      crosshair.setAttribute("x2", x(active));
+      crosshair.setAttribute("visibility", "visible");
+
+      while (tooltip.firstChild) tooltip.removeChild(tooltip.firstChild);
+      var cpu = typeof point.run.cpu === "string" ? point.run.cpu : "";
+      tooltip.appendChild(el("div", "secondary", shortCommit(point.run) + " \u00b7 " + formatDate(point.run.recorded_at)));
+      SERIES.forEach(function (series) {
+        var row = el("div", "row");
+        row.appendChild(el("span", "key " + series.key));
+        row.appendChild(el("strong", "", formatPercent(point[series.key])));
+        var result = point.result && !point.result.error ? point.result : null;
+        var detail = series.label;
+        if (result && series.key === "time") {
+          detail += " \u00b7 " + formatSeconds(result.seconds) + ", release " + formatSeconds(result.reference_seconds);
+        } else if (result) {
+          detail += " \u00b7 " + formatCount(result.allocations) + ", release " + formatCount(result.reference_allocations);
+        } else {
+          detail += " \u00b7 not measured";
+        }
+        row.appendChild(el("span", "secondary", detail));
+        tooltip.appendChild(row);
+      });
+      var footer = [];
+      if (referenceName(point.run)) footer.push("Release " + referenceName(point.run));
+      if (cpu) footer.push(cpu);
+      if (footer.length) tooltip.appendChild(el("div", "secondary", footer.join(" \u00b7 ")));
+
+      tooltip.hidden = false;
+      var chartBounds = chart.getBoundingClientRect();
+      var cardBounds = card.getBoundingClientRect();
+      var chartLeft = chartBounds.left - cardBounds.left;
+      var cardWidth = card.clientWidth;
+      var left = chartLeft + x(active) + 12;
+      if (left + tooltip.offsetWidth > cardWidth - 4) left = chartLeft + x(active) - 12 - tooltip.offsetWidth;
+      left = Math.max(4, Math.min(left, cardWidth - tooltip.offsetWidth - 4));
+      tooltip.style.left = left + "px";
+      tooltip.style.top = (chartBounds.top - cardBounds.top + CHART_HEIGHT - 6) + "px";
+    }
+
+    function hide() {
+      active = -1;
+      crosshair.setAttribute("visibility", "hidden");
+      tooltip.hidden = true;
+    }
+
+    function nearest(event) {
+      var bounds = chart.getBoundingClientRect();
+      var position = event.clientX - bounds.left;
+      if (points.length <= 1) return 0;
+      var index = Math.round(((position - plotLeft) / (plotRight - plotLeft)) * (points.length - 1));
+      return Math.max(0, Math.min(points.length - 1, index));
+    }
+
+    chart.onpointermove = function (event) { show(nearest(event)); };
+    chart.onpointerleave = function () { if (document.activeElement !== chart) hide(); };
+    chart.onfocus = function () { if (active < 0) show(points.length - 1); };
+    chart.onblur = hide;
+    chart.onkeydown = function (event) {
+      if (event.key === "ArrowLeft") {
+        show((active < 0 ? points.length : active) - 1);
+        event.preventDefault();
+      } else if (event.key === "ArrowRight") {
+        show(active + 1);
+        event.preventDefault();
+      } else if (event.key === "Escape") {
+        hide();
+      } else if (event.key === "Enter") {
+        openCommit(points[active]);
+      }
+    };
+    chart.onclick = function (event) {
+      // A tap reads the commit; only a mouse click opens it.
+      if (event.pointerType && event.pointerType !== "mouse") {
+        show(nearest(event));
+      } else {
+        openCommit(points[nearest(event)]);
+      }
+    };
+  }
+
+  function openCommit(point) {
+    if (!point || typeof point.run.commit !== "string") return;
+    if (!/^[0-9a-f]{7,40}$/.test(point.run.commit)) return;
+    window.open(REPOSITORY + "/commit/" + point.run.commit, "_blank", "noopener");
+  }
+
+  // --- Page ------------------------------------------------------------------
+
+  function renderTable(run) {
+    while (tableEl.firstChild) tableEl.removeChild(tableEl.firstChild);
+    if (!run) return;
+    var head = el("tr");
+    [
+      "Scenario", "Time vs release", "Time", "Release time",
+      "Allocations vs release", "Allocations", "Release allocations"
+    ].forEach(function (title) {
+      var cell = el("th", "", title);
+      cell.setAttribute("scope", "col");
+      head.appendChild(cell);
+    });
+    var thead = el("thead");
+    thead.appendChild(head);
+    tableEl.appendChild(thead);
+
+    var body = el("tbody");
+    Object.keys(run.results || {}).forEach(function (name) {
+      var result = run.results[name];
+      var row = el("tr");
+      var header = el("td", "", name);
+      row.appendChild(header);
+      if (!result || result.error) {
+        var cell = el("td", "", "not measured");
+        cell.setAttribute("colspan", "6");
+        row.appendChild(cell);
+      } else {
+        [
+          formatPercent(change(result, "time")),
+          formatSeconds(result.seconds),
+          formatSeconds(result.reference_seconds),
+          formatPercent(change(result, "allocations")),
+          formatCount(result.allocations),
+          formatCount(result.reference_allocations)
+        ].forEach(function (text) { row.appendChild(el("td", "", text)); });
+      }
+      body.appendChild(row);
+    });
+    tableEl.appendChild(body);
+  }
+
+  function render() {
+    var visible = visibleRuns();
+    var latest = runs[runs.length - 1];
+    while (gridEl.firstChild) gridEl.removeChild(gridEl.firstChild);
+
+    if (!latest) {
+      statusEl.textContent = "No results have been recorded yet.";
+      renderTable(null);
+      return;
+    }
+
+    var parts = [
+      runs.length + (runs.length === 1 ? " commit recorded" : " commits recorded"),
+      "latest " + shortCommit(latest) + " on " + formatDate(latest.recorded_at)
+    ];
+    if (referenceName(latest)) parts.push("compared with " + referenceName(latest));
+    if (typeof latest.ruby === "string") parts.push(latest.ruby.split(" (")[0]);
+    statusEl.textContent = parts.join(" \u00b7 ");
+
+    var query = filterEl.value.trim().toLowerCase();
+    var cards = [];
+    scenarioNames(visible).forEach(function (name) {
+      if (query && name.toLowerCase().indexOf(query) === -1) return;
+      var card = buildCard(name, visible);
+      gridEl.appendChild(card);
+      cards.push(card);
+    });
+    // Draw after every card is in the page, so each chart knows its width.
+    cards.forEach(function (card) { card.draw(); });
+    if (cards.length === 0) gridEl.appendChild(el("p", "secondary", "No scenario matches that filter."));
+
+    renderTable(latest);
+  }
+
+  function parse(text) {
+    var parsed = [];
+    text.split("\n").forEach(function (line) {
+      if (!line.trim()) return;
+      try {
+        var run = JSON.parse(line);
+        if (run && typeof run === "object" && run.results) parsed.push(run);
+      } catch (error) {
+        // Skip a line that is not valid JSON rather than lose the whole chart.
+      }
+    });
+    return parsed;
+  }
+
+  var resizeTimer = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(render, 150);
+  });
+  rangeEl.addEventListener("change", render);
+  filterEl.addEventListener("input", render);
+
+  fetch(source, {cache: "no-cache"})
+    .then(function (response) {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.text();
+    })
+    .then(function (text) {
+      runs = parse(text);
+      render();
+    })
+    .catch(function (error) {
+      statusEl.textContent = "Could not load " + source + " (" + error.message + ").";
+    });
+})();
+</script>
+</body>
+</html>
