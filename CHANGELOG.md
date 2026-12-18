@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `from_ical` reads `VEVENT` components, including recurring events and `RECURRENCE-ID` overrides. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
 - Add `IceCube::Schedule#occurrences_between_enumerator` for lazily enumerating occurrences between two times. ([#580](https://github.com/ice-cube-ruby/ice_cube/pull/580)) by [@krzysiek1507](https://github.com/krzysiek1507)
+- Benchmark suite (`bundle exec rake benchmark`), with a CI job that compares each pull request's speed and allocations against the base branch and a record of results for every commit to master. ([#599](https://github.com/ice-cube-ruby/ice_cube/pull/599)) by [@pacso](https://github.com/pacso)
+- Chart of the recorded benchmark results, published with them at https://ice-cube-ruby.github.io/ice_cube/benchmarks/. ([#600](https://github.com/ice-cube-ruby/ice_cube/pull/600)) by [@pacso](https://github.com/pacso)
 
 ### Changed
 - `previous_occurrence` and `previous_occurrences` search backward from the given time instead of enumerating every occurrence since `start_time`, which makes them much faster for long-running schedules. by [@jonhyman](https://github.com/jonhyman)
@@ -18,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `NullI18n` raised a `NameError` loading its translations when the `i18n` gem is not installed. ([#590](https://github.com/ice-cube-ruby/ice_cube/pull/590)) by [@a-abdellatif98](https://github.com/a-abdellatif98)
 - Date-only iCalendar `UNTIL` values now include the entire last day and serialize as dates. For these rules, `until_time` returns a `Date` instead of a `Time`. ([#594](https://github.com/ice-cube-ruby/ice_cube/pull/594)) by [@addielaruee](https://github.com/addielaruee)
 - `from_ical` reads the `DURATION` property, both at the top level and inside a `VEVENT`, instead of giving the schedule a duration of 0. An invalid duration value raises an `ArgumentError`. ([#589](https://github.com/ice-cube-ruby/ice_cube/pull/589)) by [@driftwright](https://github.com/driftwright)
+- A weekly rule with days no longer moves every later occurrence an hour forward when occurrences are queried from the day of a DST gap that skips its start time, and with `by_set_pos` it no longer drops weeks after that gap. ([#584](https://github.com/ice-cube-ruby/ice_cube/pull/584)) by [@Asimmirzac](https://github.com/Asimmirzac)
 
 ## [0.18.0] - 2026-12-05
 ### Added

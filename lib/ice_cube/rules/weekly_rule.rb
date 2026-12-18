@@ -56,5 +56,14 @@ module IceCube
 
       days + interval - step_wday + min_wday
     end
+
+    private
+
+    # BYSETPOS rebuilds the week's candidates from the start time's units, so
+    # it needs the same start time as the schedule locks that produce the
+    # candidates it is given (#581).
+    def validation_start_time(validation)
+      validation.is_a?(Validations::WeeklyBySetPos::Validation) ? @schedule_start_time : super
+    end
   end
 end
