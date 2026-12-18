@@ -22,6 +22,16 @@ module IceCube
       expect(schedule.all_occurrences).to eq([t0])
     end
 
+    it "serializes an exception time given as an occurrence in the schedule's time zone [#494]" do
+      schedule = Schedule.new(t0 = Time.zone.parse("2010-02-05 05:00:00"))
+      schedule.add_recurrence_rule Rule.daily.count(3)
+      schedule.add_exception_time schedule.next_occurrence(t0)
+
+      copy = Schedule.from_yaml(schedule.to_yaml)
+      expect(copy.all_occurrences).to eq([t0, t0 + 2.days])
+      expect(copy.exception_times.first.time_zone).to eq(t0.time_zone)
+    end
+
     it "works with a monthly recurrence rule starting from a TimeWithZone" do
       schedule = Schedule.new(Time.zone.parse("2010-02-05 05:00:00"))
       schedule.add_recurrence_rule Rule.monthly

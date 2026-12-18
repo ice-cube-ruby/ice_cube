@@ -938,6 +938,18 @@ describe IceCube::Schedule do
       expect(schedule.all_occurrences).to eq([t0, t0 + 2 * ONE_HOUR])
     end
 
+    it "should accept an occurrence and still serialize [#494]" do
+      schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1), duration: ONE_HOUR)
+      schedule.rrule IceCube::Rule.hourly.count(3)
+      schedule.extime schedule.next_occurrence(t0)
+
+      expect(schedule.exception_times.map(&:class)).to eq([Time])
+      expect(schedule.all_occurrences).to eq([t0, t0 + 2 * ONE_HOUR])
+      expect(schedule.to_hash[:extimes]).to eq([t0 + ONE_HOUR])
+      expect(schedule.to_ical).to include("EXDATE:20100101T010000Z")
+      expect(IceCube::Schedule.from_yaml(schedule.to_yaml).all_occurrences).to eq([t0, t0 + 2 * ONE_HOUR])
+    end
+
     it "should combine exception times with exception rules" do
       schedule = IceCube::Schedule.new(t0 = Time.utc(2010, 1, 1))
       schedule.rrule IceCube::Rule.hourly.count(6)
