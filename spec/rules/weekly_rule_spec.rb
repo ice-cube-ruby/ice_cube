@@ -246,6 +246,32 @@ module IceCube
       expect(ts).to eq([t0, t0 + ONE_WEEK * 2, t0 + ONE_WEEK * 4])
     end
 
+    it "should not skip a day of an active week when a recurrence time falls in an off week" do
+      schedule = Schedule.new(Time.utc(2020, 3, 4, 9))
+      schedule.add_recurrence_rule IceCube::Rule.weekly(2).day(:sunday, :monday)
+      schedule.add_recurrence_time Time.utc(2020, 3, 22, 9)
+
+      expect(schedule.occurrences(Time.utc(2020, 4, 1))).to eq([
+        Time.utc(2020, 3, 15, 9),
+        Time.utc(2020, 3, 16, 9),
+        Time.utc(2020, 3, 22, 9),
+        Time.utc(2020, 3, 29, 9),
+        Time.utc(2020, 3, 30, 9)
+      ])
+      expect(schedule.occurs_at?(Time.utc(2020, 3, 29, 9))).to be true
+    end
+
+    it "should not skip a day of an active week when another rule emits a time in an off week" do
+      schedule = Schedule.new(Time.utc(2020, 3, 14, 11, 15))
+      schedule.add_recurrence_rule IceCube::Rule.weekly(3).day(:monday, :thursday, :sunday)
+      schedule.add_recurrence_rule IceCube::Rule.monthly.day_of_week(sunday: [1])
+
+      expect(schedule.occurrences(Time.utc(2020, 5, 1))).to include(
+        Time.utc(2020, 4, 5, 11, 15),
+        Time.utc(2020, 4, 19, 11, 15)
+      )
+    end
+
     context "with Monday week start" do
       #      June 2017
       # Mo Tu We Th Fr Sa Su

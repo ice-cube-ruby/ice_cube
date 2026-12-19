@@ -50,11 +50,13 @@ module IceCube
       return 0 if wday_validations.none?
 
       days = step_time.to_date - start_time.to_date
-      interval = base_interval_validation.validate(step_time, start_time).to_i
-      min_wday = wday_validations.map { |v| TimeUtil.normalize_wday(v.day, week_start) }.min
       step_wday = TimeUtil.normalize_wday(step_time.wday, week_start)
+      # Days to the start of the next interval week, or back to the start of
+      # the current week when it is already an interval week
+      interval = base_interval_validation.validate(step_time, start_time) || -step_wday
+      min_wday = wday_validations.map { |v| TimeUtil.normalize_wday(v.day, week_start) }.min
 
-      days + interval - step_wday + min_wday
+      days + interval + min_wday
     end
 
     private
