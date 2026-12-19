@@ -37,11 +37,24 @@ module IceCube
       h1 = time.hour
       if h0 >= h1
         h0 - h1
-      elsif (dst_offset = TimeUtil.dst_change(time))
-        h0 - h1 + dst_offset
+      elsif dst_gap_moved_to_hour?(time, h0)
+        0
       else
         24 - h1 + h0
       end
+    end
+
+    # A wall-clock time inside a DST spring-forward gap is moved forward until
+    # it exists again. Accept it when rebuilding the locked hour on the same
+    # date produces the candidate time, regardless of the gap's size.
+    #
+    def dst_gap_moved_to_hour?(time, hour)
+      return false unless TimeUtil.dst_change(time)
+      shifted = TimeUtil.build_in_zone(
+        [time.year, time.month, time.day, hour, time.min, time.sec + TimeUtil.subsec(time)],
+        time
+      )
+      shifted == time
     end
 
     # For monthly rules that have no specified day value, the validation relies
