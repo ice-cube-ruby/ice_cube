@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `previous_occurrence` and `previous_occurrences` search backward from the given time instead of enumerating every occurrence since `start_time`, which makes them much faster for long-running schedules. ([#593](https://github.com/ice-cube-ruby/ice_cube/pull/593)) by [@jonhyman](https://github.com/jonhyman) and [@jasonpenny](https://github.com/jasonpenny)
+- Finding the next occurrence allocates fewer objects, which makes enumerating occurrences faster. ([#604](https://github.com/ice-cube-ruby/ice_cube/pull/604)) by [@g4lb](https://github.com/g4lb)
 - `from_ical` ignores components other than `VCALENDAR` and `VEVENT`, and raises an `ArgumentError` for calendars a single schedule cannot represent, such as two recurring events. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
 
 ### Fixed

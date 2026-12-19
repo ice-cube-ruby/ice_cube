@@ -133,14 +133,15 @@ module IceCube
       int
     end
 
-    def finds_acceptable_time?
-      validation_names.all? do |type|
+    def finds_acceptable_time?(names)
+      names.all? do |type|
         validation_accepts_or_updates_time?(@validations[type])
       end
     end
 
     def find_acceptable_time_before(boundary)
-      until finds_acceptable_time?
+      names = validation_names
+      until finds_acceptable_time?(names)
         return false if past_closing_time?(boundary)
       end
       true
@@ -150,12 +151,13 @@ module IceCube
     # otherwise false and shifts to the first (largest) unmatched offset
     #
     def validation_accepts_or_updates_time?(validations_for_type)
-      res = validations_for_type.each_with_object([]) do |validation, offsets|
+      interval = nil
+      validations_for_type.each do |validation|
         r = validation.validate(@time, validation_start_time(validation))
         return true if r.nil? || r == 0
-        offsets << r
+        interval = r if interval.nil? || r < interval
       end
-      shift_time_by_validation(res, validations_for_type.first)
+      shift_time_by_validation(interval, validations_for_type.first)
       false
     end
 
@@ -166,8 +168,8 @@ module IceCube
       validation.is_a?(Validations::ScheduleLock::Validation) ? @schedule_start_time : @start_time
     end
 
-    def shift_time_by_validation(res, validation)
-      return unless (interval = res.min)
+    def shift_time_by_validation(interval, validation)
+      return unless interval
       wrapper = TimeUtil::TimeWrapper.new(@time, validation.dst_adjust?)
       wrapper.add(validation.type, interval)
       wrapper.clear_below(validation.type)
