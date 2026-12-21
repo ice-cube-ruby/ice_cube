@@ -192,6 +192,27 @@ module IceCube
       VALIDATION_ORDER & @validations.keys
     end
 
+    # Rules loaded with from_hash, from_yaml or from_ical skip this check, so
+    # schedules stored by earlier versions with such values still load.
+    def verify_range(values, range, unit, negative: false)
+      return if @loading_stored_values
+
+      values.each do |value|
+        next if range.cover?(value) || (negative && range.cover?(-value))
+
+        expected = "#{range.min} and #{range.max}"
+        expected += " or #{-range.max} and #{-range.min}" if negative
+        raise ArgumentError, "expecting #{unit} between #{expected}, got #{value.inspect}"
+      end
+    end
+
+    def loading_stored_values
+      @loading_stored_values = true
+      yield
+    ensure
+      @loading_stored_values = false
+    end
+
     def verify_alignment(value, freq, rule_part)
       InputAlignment.new(self, value, rule_part).verify(freq) do |error|
         yield error

@@ -2,15 +2,15 @@ module IceCube
   module Validations::HourOfDay
     # Add hour of day validations
     def hour_of_day(*hours)
-      hours.flatten.each do |hour|
+      hours = hours.flatten
+      hours.each do |hour|
         unless hour.is_a?(Integer)
           raise ArgumentError, "expecting Integer value for hour, got #{hour.inspect}"
         end
+      end
+      verify_range(hours, 0..23, "hour")
 
-        unless hour.between?(-24, 23)
-          raise ArgumentError, "expecting hour between -24 and 23, got #{hour.inspect}"
-        end
-
+      hours.each do |hour|
         verify_alignment(hour, :hour, :hour_of_day) { |error| raise error }
 
         validations_for(:hour_of_day) << Validation.new(hour)
