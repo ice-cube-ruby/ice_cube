@@ -1,11 +1,15 @@
 module IceCube
   module Validations::MinuteOfHour
     def minute_of_hour(*minutes)
-      minutes.flatten.each do |minute|
+      minutes = minutes.flatten
+      minutes.each do |minute|
         unless minute.is_a?(Integer)
           raise ArgumentError, "expecting Integer value for minute, got #{minute.inspect}"
         end
+      end
+      verify_range(minutes, 0..59, "minute")
 
+      minutes.each do |minute|
         verify_alignment(minute, :min, :minute_of_hour) { |error| raise error }
 
         validations_for(:minute_of_hour) << Validation.new(minute)

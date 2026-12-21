@@ -1,11 +1,17 @@
 module IceCube
   module Validations::SecondOfMinute
     def second_of_minute(*seconds)
-      seconds.flatten.each do |second|
+      seconds = seconds.flatten
+      seconds.each do |second|
         unless second.is_a?(Integer)
           raise ArgumentError, "Expecting Integer value for second, got #{second.inspect}"
         end
+      end
+      # RFC 5545 allows 60 for a leap second, which Ruby times never have.
+      seconds = seconds.map { |second| (second == 60) ? 59 : second }
+      verify_range(seconds, 0..59, "second")
 
+      seconds.each do |second|
         verify_alignment(second, :sec, :second_of_minute) { |error| raise error }
 
         validations_for(:second_of_minute) << Validation.new(second)
