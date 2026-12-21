@@ -51,6 +51,7 @@ module IceCube
     # must not consume COUNT.
     def next_time(time, start_time, closing_time, increment: true)
       @time = time
+      @schedule_start_time = start_time
       @start_time ||= realign(time, start_time)
       @time = @start_time if @time < @start_time
 
@@ -150,12 +151,19 @@ module IceCube
     #
     def validation_accepts_or_updates_time?(validations_for_type)
       res = validations_for_type.each_with_object([]) do |validation, offsets|
-        r = validation.validate(@time, @start_time)
+        r = validation.validate(@time, validation_start_time(validation))
         return true if r.nil? || r == 0
         offsets << r
       end
       shift_time_by_validation(res, validations_for_type.first)
       false
+    end
+
+    # The units a schedule lock keeps come from the schedule's start time. The
+    # realigned start time has the same units, except when realigning moved it
+    # into a DST gap, where its wall-clock time rolled forward (#581).
+    def validation_start_time(validation)
+      validation.is_a?(Validations::ScheduleLock::Validation) ? @schedule_start_time : @start_time
     end
 
     def shift_time_by_validation(res, validation)

@@ -92,6 +92,16 @@ module IceCube
       end
     end
 
+    describe :ensure_time do
+      it "returns the start time of an occurrence" do
+        start_time = Time.utc(2014, 4, 4, 10, 30, 0)
+        occurrence = Occurrence.new(start_time, start_time + ONE_HOUR)
+
+        time = TimeUtil.ensure_time(occurrence)
+        expect(time).to equal(start_time)
+      end
+    end
+
     describe :deserialize_time do
       it "supports ISO8601 time strings" do
         expect(TimeUtil.deserialize_time("2014-04-04T18:30:00+08:00")).to eq(Time.utc(2014, 4, 4, 10, 30, 0))
@@ -122,6 +132,43 @@ module IceCube
         it "converts Date to beginning of date of reference time" do
           expect(TimeUtil.match_zone(date, utc_time)).to eq utc_time - 1
         end
+      end
+    end
+
+    # https://github.com/ice-cube-ruby/ice_cube/issues/574
+    describe "as a hashable object" do
+      it "responds to hash with no arguments, like any other module" do
+        expect { TimeUtil.hash }.not_to raise_error
+        expect(TimeUtil.hash).to be_an(Integer)
+        expect(TimeUtil.hash).to eq TimeUtil.hash
+      end
+
+      it "can be used as a Hash key" do
+        lookup = {TimeUtil => :found}
+        expect(lookup[TimeUtil]).to eq :found
+      end
+
+      it "can be de-duplicated by hash-based collections" do
+        expect([TimeUtil, TimeUtil].uniq).to eq [TimeUtil]
+      end
+    end
+
+    describe :time_hash do
+      let(:time) { Time.utc(2014, 7, 8, 12, 34, 56) }
+
+      it "is equal for equal times" do
+        expect(TimeUtil.time_hash(time)).to eq TimeUtil.time_hash(time.dup)
+      end
+
+      it "differs for the same instant at a different UTC offset" do
+        expect(TimeUtil.time_hash(time)).not_to eq TimeUtil.time_hash(time.getlocal("+02:00"))
+      end
+
+      it "is still available as hash(time), with a deprecation warning", expect_warnings: true do
+        result = nil
+        warnings = capture_warnings { result = TimeUtil.hash(time) }
+        expect(result).to eq TimeUtil.time_hash(time)
+        expect(warnings).to match(/TimeUtil\.hash\(time\) is deprecated \(use TimeUtil\.time_hash\)/)
       end
     end
   end

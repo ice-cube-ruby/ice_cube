@@ -9,6 +9,7 @@ module IceCube
     deprecated_alias :until_date, :until_time
 
     def until(time)
+      time = time.to_time if Occurrence === time
       replace_validations_for(:until, time.nil? ? nil : [Validation.new(time)])
       self
     end
@@ -43,7 +44,11 @@ module IceCube
       end
 
       def build_ical(builder)
-        builder["UNTIL"] << IcalBuilder.ical_utc_format(time)
+        builder["UNTIL"] << if time.instance_of?(Date)
+          time.strftime("%Y%m%d")
+        else
+          IcalBuilder.ical_utc_format(time)
+        end
       end
     end
   end
