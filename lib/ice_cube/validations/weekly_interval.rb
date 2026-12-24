@@ -32,7 +32,9 @@ module IceCube
         days = (d1 - TimeUtil.normalize_wday(d1.wday, week_start)) -
           (d0 - TimeUtil.normalize_wday(d0.wday, week_start))
         offset = ((days.to_i / 7) % interval).nonzero?
-        (interval - offset) * 7 if offset
+        # Move to the first day of the next active week, so that none of its
+        # days are skipped (#596)
+        (interval - offset) * 7 - TimeUtil.normalize_wday(d1.wday, week_start) if offset
       end
 
       def build_s(builder)
