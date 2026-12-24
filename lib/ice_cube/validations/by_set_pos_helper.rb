@@ -145,6 +145,18 @@ module IceCube
       end
     end
 
+    # The candidate set of a daily, weekly, monthly or yearly interval. When the
+    # clocks go back, a local time in the repeated hour happens twice, and the
+    # temporary schedule lists it at both offsets. RFC 5545 (section 3.3.5) reads
+    # such a time as its first occurrence, so it is counted once; otherwise every
+    # later position in the interval moves up by one (#597). Sub-daily rules step
+    # through the repeated hour on purpose, so they don't use this.
+    def candidates_once_per_local_time(schedule, interval_start, interval_end)
+      schedule.occurrences_between(interval_start, interval_end).uniq do |time|
+        [time.year, time.month, time.day, time.hour, time.min, time.sec, TimeUtil.subsec(time)]
+      end
+    end
+
     def pin_locked_unit(rule, type, key, validation)
       return unless rule.validations[:"base_#{type}"]
       rule.replace_validations_for(key, [validation])

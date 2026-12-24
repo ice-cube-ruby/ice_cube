@@ -41,7 +41,7 @@ module IceCube
 
         # Build the full candidate set for this interval, then map the selected
         # occurrence to positive/negative positions.
-        occurrences = new_schedule.occurrences_between(start_of_month, end_of_month)
+        occurrences = Validations::BySetPosHelper.candidates_once_per_local_time(new_schedule, start_of_month, end_of_month)
         index = occurrences.index(step_time)
         if index.nil?
           1
