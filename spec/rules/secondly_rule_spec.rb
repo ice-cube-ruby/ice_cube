@@ -43,5 +43,19 @@ module IceCube
         IceCube::Rule.secondly(3).second_of_minute(3, 6).interval(5)
       }.to raise_error(ArgumentError, "interval(5) must be a multiple of intervals in second_of_minute(3, 6)")
     end
+
+    it "should start at the first second of an hour_of_day" do
+      schedule = Schedule.new(Time.utc(2025, 3, 17, 1, 30, 45))
+      schedule.add_recurrence_rule Rule.secondly.hour_of_day(6)
+
+      expect(schedule.first(2)).to eq [Time.utc(2025, 3, 17, 6, 0, 0), Time.utc(2025, 3, 17, 6, 0, 1)]
+    end
+
+    it "should start at the first second of a minute_of_hour" do
+      schedule = Schedule.new(Time.utc(2025, 3, 17, 1, 30, 45))
+      schedule.add_recurrence_rule Rule.secondly.minute_of_hour(40)
+
+      expect(schedule.first(2)).to eq [Time.utc(2025, 3, 17, 1, 40, 0), Time.utc(2025, 3, 17, 1, 40, 1)]
+    end
   end
 end
