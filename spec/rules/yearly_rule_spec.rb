@@ -94,4 +94,23 @@ describe IceCube::YearlyRule do
       Time.utc(2014, 12, 31)]
     expect(schedule.occurrences(Time.utc(2014, 12, 31))).to eq days_of_year
   end
+
+  it "should not skip the year after a leap year for a negative day of year" do
+    schedule = IceCube::Schedule.new(Time.utc(2011, 1, 1))
+    schedule.add_recurrence_rule IceCube::Rule.yearly.day_of_year(-100)
+
+    expect(schedule.first(4)).to eq [
+      Time.utc(2011, 9, 23),
+      Time.utc(2012, 9, 23),
+      Time.utc(2013, 9, 23),
+      Time.utc(2014, 9, 23)
+    ]
+  end
+
+  it "should include the first year when it starts after a negative day of a leap year" do
+    schedule = IceCube::Schedule.new(Time.utc(2012, 11, 1))
+    schedule.add_recurrence_rule IceCube::Rule.yearly.day_of_year(-100, -200)
+
+    expect(schedule.first(3)).to eq [Time.utc(2013, 6, 15), Time.utc(2013, 9, 23), Time.utc(2014, 6, 15)]
+  end
 end
