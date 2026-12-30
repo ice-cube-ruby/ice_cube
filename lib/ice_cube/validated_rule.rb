@@ -148,7 +148,7 @@ module IceCube
     end
 
     # Returns true if all validations for the current rule match
-    # otherwise false and shifts to the first (largest) unmatched offset
+    # otherwise false and shifts by the smallest unmatched offset
     #
     def validation_accepts_or_updates_time?(validations_for_type)
       interval = nil
