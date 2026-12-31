@@ -1,10 +1,15 @@
 module IceCube
   module Validations::DayOfYear
     def day_of_year(*days)
-      days.flatten.each do |day|
+      days = days.flatten
+      days.each do |day|
         unless day.is_a?(Integer)
           raise ArgumentError, "expecting Integer value for day, got #{day.inspect}"
         end
+      end
+      verify_range(days, 1..366, "day", negative: true)
+
+      days.each do |day|
         validations_for(:day_of_year) << Validation.new(day)
       end
       clobber_base_validations(:month, :day, :wday)

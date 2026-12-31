@@ -82,8 +82,10 @@ module IceCube
         rule.until(TimeUtil.deserialize_time(hash[:until])) if hash[:until]
         rule.count(hash[:count]) if hash[:count]
 
-        hash[:validations]&.each do |name, args|
-          apply_validation(rule, name, args)
+        rule.send(:loading_stored_values) do
+          hash[:validations]&.each do |name, args|
+            apply_validation(rule, name, args)
+          end
         end
 
         rule
