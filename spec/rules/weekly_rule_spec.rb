@@ -217,6 +217,50 @@ module IceCube
       expect(result).to eq Time.utc(2017, 1, 3)
     end
 
+    #      March 2020
+    # Su Mo Tu We Th Fr Sa
+    #  1  2  3  4  5  6  7
+    #  8  9 10 11 12 13 14
+    # 15 16 17 18 19 20 21
+    # 22 23 24 25 26 27 28
+    # 29 30 31
+    it "should include every day of the next active week after a recurrence time in a skipped week [#596]" do
+      schedule = IceCube::Schedule.new(Time.utc(2020, 3, 4))
+      schedule.add_recurrence_rule IceCube::Rule.weekly(2).day(:sunday, :monday)
+      schedule.add_recurrence_time Time.utc(2020, 3, 22)
+
+      expect(schedule.occurrences(Time.utc(2020, 3, 31))).to eq [
+        Time.utc(2020, 3, 15), Time.utc(2020, 3, 16), Time.utc(2020, 3, 22), Time.utc(2020, 3, 29), Time.utc(2020, 3, 30)
+      ]
+    end
+
+    it "should include every day of the next active week after another rule occurs in a skipped week [#596]" do
+      schedule = IceCube::Schedule.new(Time.utc(2020, 3, 14))
+      schedule.add_recurrence_rule IceCube::Rule.weekly(3).day(:monday, :thursday, :sunday)
+      schedule.add_recurrence_rule IceCube::Rule.monthly.day_of_week(sunday: [1])
+
+      expect(schedule.occurrences(Time.utc(2020, 4, 23))).to eq [
+        Time.utc(2020, 3, 29), Time.utc(2020, 3, 30), Time.utc(2020, 4, 2), Time.utc(2020, 4, 5),
+        Time.utc(2020, 4, 19), Time.utc(2020, 4, 20), Time.utc(2020, 4, 23)
+      ]
+    end
+
+    #      April 2025
+    # Su Mo Tu We Th Fr Sa
+    #        1  2  3  4  5
+    #  6  7  8  9 10 11 12
+    # 13 14 15 16 17 18 19
+    # 20 21 22 23 24 25 26
+    # 27 28 29 30
+    it "should include every day of the first active week when a month starts in a skipped week [#596]" do
+      schedule = IceCube::Schedule.new(Time.utc(2025, 3, 25))
+      schedule.add_recurrence_rule IceCube::Rule.weekly(2).day(:monday, :tuesday).month_of_year(:april)
+
+      expect(schedule.occurrences(Time.utc(2025, 4, 30))).to eq [
+        Time.utc(2025, 4, 7), Time.utc(2025, 4, 8), Time.utc(2025, 4, 21), Time.utc(2025, 4, 22)
+      ]
+    end
+
     it "should validate week_start input" do
       expect { Rule.weekly(2, :someday) }.to raise_error(ArgumentError)
     end
