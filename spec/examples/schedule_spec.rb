@@ -659,6 +659,29 @@ describe IceCube::Schedule do
       prev_hour = schedule.previous_occurrence(Date.new(2014, 1, 2))
       expect(prev_hour).to eq Time.utc(2014, 1, 1, 23, 34, 56)
     end
+
+    it "finds an occurrence less than a second before the given time [#442]" do
+      t0 = Time.utc(2017, 12, 31, 23, 59, 59 + 0.999r)
+      schedule = IceCube::Schedule.new(t0)
+      schedule.add_recurrence_rule IceCube::Rule.daily
+      expect(schedule.previous_occurrence(Date.new(2018, 1, 1))).to eq(t0)
+      expect(schedule.previous_occurrence(Date.new(2018, 1, 3))).to eq(t0 + 2 * IceCube::ONE_DAY)
+    end
+
+    it "finds a recurrence time less than a second before the given time" do
+      schedule = IceCube::Schedule.new(Time.utc(2018, 1, 1))
+      schedule.add_recurrence_rule IceCube::Rule.daily
+      rtime = Time.utc(2018, 1, 2, 23, 59, 59 + 0.999r)
+      schedule.add_recurrence_time rtime
+      expect(schedule.previous_occurrence(Date.new(2018, 1, 3))).to eq(rtime)
+    end
+
+    it "skips an occurrence in the same second as the given time" do
+      t0 = Time.utc(2018, 1, 1, 12, 0, 0.25r)
+      schedule = IceCube::Schedule.new(t0)
+      schedule.add_recurrence_rule IceCube::Rule.daily
+      expect(schedule.previous_occurrence(t0 + IceCube::ONE_DAY + 0.5r)).to eq(t0)
+    end
   end
 
   describe :previous_occurrences do

@@ -199,7 +199,9 @@ module IceCube
     def previous_occurrences(num, from)
       from = TimeUtil.match_zone(from, start_time) or raise ArgumentError, "Time required, got #{from.inspect}"
       return [] if from <= start_time
-      closing_time = from - 1
+      # End at the last nanosecond of the previous second, because occurrences
+      # can have a subsecond (#442).
+      closing_time = from - (TimeUtil.subsec(from) + 0.000000001r)
       a = if num.is_a?(Integer) && num >= 1 && !full_required?
         search_back_for_occurrences(num, closing_time)
       else
