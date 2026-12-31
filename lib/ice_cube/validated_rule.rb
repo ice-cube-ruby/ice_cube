@@ -151,6 +151,8 @@ module IceCube
     # otherwise false and shifts by the smallest unmatched offset
     #
     def validation_accepts_or_updates_time?(validations_for_type)
+      return true if validations_for_type.empty?
+
       interval = nil
       validations_for_type.each do |validation|
         r = validation.validate(@time, validation_start_time(validation))
