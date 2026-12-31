@@ -30,7 +30,12 @@ module IceCube
         days_in_year = TimeUtil.days_in_year(step_time)
         yday = (day < 0) ? day + days_in_year + 1 : day
         offset = yday - step_time.yday
-        (offset >= 0) ? offset : offset + days_in_year
+        return offset if offset >= 0
+        return offset + days_in_year if day > 0
+
+        # Count the day from the end of next year, which can have a
+        # different length than this one
+        offset + TimeUtil.days_in_year(Date.new(step_time.year + 1))
       end
 
       def build_s(builder)
