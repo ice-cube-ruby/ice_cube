@@ -57,24 +57,26 @@ module IceCube
       days_in_month = TimeUtil.days_in_month(time)
       date = Date.new(time.year, time.month, time.day)
 
-      if value && value < 0
-        start = TimeUtil.day_of_month(value, date)
-        month_overflow = days_in_month - TimeUtil.days_in_next_month(time)
+      start = if value && value < 0
+        TimeUtil.day_of_month(value, date)
       elsif value && value > 0
-        start = value
-        month_overflow = 0
+        value
       else
-        start = TimeUtil.day_of_month(start_time.day, date)
-        month_overflow = 0
+        TimeUtil.day_of_month(start_time.day, date)
       end
 
       sleeps = start - date.day
 
       if value && value > 0
         until_next_month = days_in_month + sleeps
+      elsif value && value < 0
+        # Count the day from the end of next month, which can have a
+        # different length than this one
+        next_month = Date.new(time.year, time.month, 1) >> 1
+        until_next_month = (next_month - date).to_i + TimeUtil.day_of_month(value, next_month) - 1
       else
         until_next_month = (start < 28) ? days_in_month : TimeUtil.days_to_next_month(date)
-        until_next_month += sleeps - month_overflow
+        until_next_month += sleeps
       end
 
       (sleeps >= 0) ? sleeps : until_next_month

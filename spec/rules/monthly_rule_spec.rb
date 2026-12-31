@@ -139,6 +139,24 @@ module IceCube
       ])
     end
 
+    it "should count large negative days from the end of each month" do
+      schedule = Schedule.new(Time.utc(2009, 1, 1))
+      schedule.add_recurrence_rule Rule.monthly.day_of_month(-29)
+      expect(schedule.first(5)).to eq([
+        Time.utc(2009, 1, 3), Time.utc(2009, 2, 1), Time.utc(2009, 3, 3),
+        Time.utc(2009, 4, 2), Time.utc(2009, 5, 3)
+      ])
+    end
+
+    it "should not move to a later month day for day_of_month(-31)" do
+      schedule = Schedule.new(Time.utc(2009, 1, 5))
+      schedule.add_recurrence_rule Rule.monthly.day_of_month(-31)
+      expect(schedule.first(4)).to eq([
+        Time.utc(2009, 2, 1), Time.utc(2009, 3, 1),
+        Time.utc(2009, 4, 1), Time.utc(2009, 5, 1)
+      ])
+    end
+
     it "should produce dates on a monthly interval for latter days in the month near February" do
       schedule = Schedule.new(Time.utc(2010, 1, 29, 0, 0, 0))
       schedule.add_recurrence_rule Rule.monthly
