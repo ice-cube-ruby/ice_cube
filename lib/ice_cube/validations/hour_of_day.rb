@@ -17,6 +17,9 @@ module IceCube
 
     def realign(opening_time, start_time)
       return super unless validations[:hour_of_day]
+      # These rules start with the first minute of the hour, not with the
+      # minute of the start time
+      return super if [:min, :sec].include?(base_interval_validation.type)
       freq = base_interval_validation.interval
 
       first_hour = Array(validations[:hour_of_day]).min_by(&:value)

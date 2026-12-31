@@ -16,6 +16,9 @@ module IceCube
 
     def realign(opening_time, start_time)
       return super unless validations[:minute_of_hour]
+      # These rules start with the first second of the minute, not with the
+      # second of the start time
+      return super if base_interval_validation.type == :sec
 
       first_minute = validations[:minute_of_hour].min_by(&:value)
       time = TimeUtil::TimeWrapper.new(start_time, false)

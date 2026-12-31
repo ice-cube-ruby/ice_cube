@@ -90,4 +90,24 @@ describe IceCube::MinutelyRule do
       IceCube::Rule.minutely(3).minute_of_hour(3, 6).interval(5)
     }.to raise_error(ArgumentError, "interval(5) must be a multiple of intervals in minute_of_hour(3, 6)")
   end
+
+  it "should start at the first minute of an hour_of_day" do
+    schedule = Schedule.new(Time.utc(2025, 3, 17, 1, 30))
+    schedule.add_recurrence_rule Rule.minutely.hour_of_day(6)
+
+    expect(schedule.first(2)).to eq [Time.utc(2025, 3, 17, 6, 0), Time.utc(2025, 3, 17, 6, 1)]
+    expect(schedule.occurrences(Time.utc(2025, 3, 18)).size).to eq 60
+  end
+
+  it "should count the interval from the start time with hour_of_day" do
+    schedule = Schedule.new(Time.utc(2025, 3, 17, 1, 35))
+    schedule.add_recurrence_rule Rule.minutely(20).hour_of_day(6)
+
+    expect(schedule.first(4)).to eq [
+      Time.utc(2025, 3, 17, 6, 15),
+      Time.utc(2025, 3, 17, 6, 35),
+      Time.utc(2025, 3, 17, 6, 55),
+      Time.utc(2025, 3, 18, 6, 15)
+    ]
+  end
 end
