@@ -66,6 +66,17 @@ module IceCube
       def from_hash(original_hash)
         hash = IceCube::FlexibleHash.new original_hash
 
+        # SingleOccurrenceRule has no interval; hashes written before it
+        # carried a rule_type contain only its time.
+        if hash[:rule_type] == "IceCube::SingleOccurrenceRule" ||
+            (hash[:rule_type].nil? && hash[:time])
+          unless hash[:time]
+            raise ArgumentError, "Invalid rule type"
+          end
+
+          return SingleOccurrenceRule.new(TimeUtil.deserialize_time(hash[:time]))
+        end
+
         unless hash[:rule_type] && (match = hash[:rule_type].match(/::(.+?)Rule/))
           raise ArgumentError, "Invalid rule type"
         end

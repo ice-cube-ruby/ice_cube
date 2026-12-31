@@ -18,7 +18,7 @@ module IceCube
     end
 
     def to_hash
-      {time: time}
+      {rule_type: self.class.name, time: TimeUtil.serialize_time(time)}
     end
 
     def full_required?

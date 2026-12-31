@@ -42,6 +42,41 @@ module IceCube
       end
     end
 
+    describe "single occurrence rule" do
+      let(:time) { Time.utc(2026, 1, 2, 3, 4, 5) }
+
+      it "round trips through to_hash and from_hash" do
+        rule = Rule.from_hash(SingleOccurrenceRule.new(time).to_hash)
+        expect(rule).to be_a SingleOccurrenceRule
+        expect(rule.time).to eq time
+      end
+
+    it "parses a hash with only a time, as written before rule_type was included" do
+        rule = Rule.from_hash({time: time})
+        expect(rule).to be_a SingleOccurrenceRule
+        expect(rule.time).to eq time
+      end
+
+      it "parses string keys and a string time" do
+        rule = Rule.from_hash(
+          {"rule_type" => "IceCube::SingleOccurrenceRule", "time" => "2026-01-02T03:04:05Z"}
+        )
+        expect(rule).to be_a SingleOccurrenceRule
+        expect(rule.time).to eq time
+      end
+
+      it "round trips through to_yaml and from_yaml" do
+        rule = Rule.from_yaml(SingleOccurrenceRule.new(time).to_yaml)
+        expect(rule).to be_a SingleOccurrenceRule
+        expect(rule.time).to eq time
+      end
+
+      it "raises an ArgumentError when the time is missing" do
+        expect { Rule.from_hash({rule_type: "IceCube::SingleOccurrenceRule"}) }
+          .to raise_error ArgumentError, "Invalid rule type"
+      end
+    end
+
     describe "creating monthly rule" do
       context "with valid day_of_week validations" do
         let(:input_hash) {
