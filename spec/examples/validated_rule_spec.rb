@@ -38,6 +38,14 @@ describe IceCube, "::ValidatedRule" do
       end
     end
 
+    it "should accept a time when a validation type has an empty list [#611]" do
+      t0 = Time.utc(2026, 1, 1)
+      rule = IceCube::Rule.daily
+      rule.validations_for(:day_of_month)
+
+      expect(rule.next_time(t0 + 1, t0, nil)).to eq(Time.utc(2026, 1, 2))
+    end
+
     it "should match times with usec" do
       t0 = Time.new(2012, 12, 21, 12, 21, 12.12121212)
       rule = IceCube::Rule.secondly
