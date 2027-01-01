@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `from_ical` ignores components other than `VCALENDAR` and `VEVENT`, and raises an `ArgumentError` for calendars a single schedule cannot represent, such as two recurring events. ([#465](https://github.com/ice-cube-ruby/ice_cube/pull/465)) by [@iainbeeston](https://github.com/iainbeeston) and [@pacso](https://github.com/pacso)
 
 ### Fixed
+- A rule with both days of the week and nth days of the week, such as `FREQ=MONTHLY;BYDAY=MO,-1FR`, now occurs on all of them, as its `to_ical` says. It used to occur only on days that were both, so it often had no occurrences at all and `first` never returned. ([#615](https://github.com/ice-cube-ruby/ice_cube/pull/615)) by [@Swarnasis](https://github.com/Swarnasis)
 - Schedules given an `Occurrence` as a time can now be serialized. ([#570](https://github.com/ice-cube-ruby/ice_cube/pull/570)) by [@dawson-conway](https://github.com/dawson-conway)
 - Default a nil opening time in occurrence range queries to the schedule start time. ([#587](https://github.com/ice-cube-ruby/ice_cube/pull/587)) by [@krzysiek1507](https://github.com/krzysiek1507)
 - `NullI18n` raised a `NameError` loading its translations when the `i18n` gem is not installed. ([#590](https://github.com/ice-cube-ruby/ice_cube/pull/590)) by [@a-abdellatif98](https://github.com/a-abdellatif98)
