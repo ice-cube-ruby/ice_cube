@@ -38,6 +38,30 @@ module IceCube
       expect(rule).to eq(IceCube::Rule.daily.day_of_week(tuesday: [-1, -2]).day(:monday))
     end
 
+    it "should find both the days of the week and the nth days of the week of a BYDAY rule" do
+      schedule = IceCube::Schedule.new(Time.utc(2025, 1, 1, 9))
+      schedule.add_recurrence_rule IceCube::Rule.from_ical("FREQ=MONTHLY;BYDAY=MO,-1FR")
+      expect(schedule.first(6)).to eq([
+        Time.utc(2025, 1, 6, 9),
+        Time.utc(2025, 1, 13, 9),
+        Time.utc(2025, 1, 20, 9),
+        Time.utc(2025, 1, 27, 9),
+        Time.utc(2025, 1, 31, 9),
+        Time.utc(2025, 2, 3, 9)
+      ])
+    end
+
+    it "should keep a day of the week narrowed to its nth days of the week" do
+      schedule = IceCube::Schedule.new(Time.utc(2025, 1, 1, 9))
+      schedule.add_recurrence_rule IceCube::Rule.monthly.day(:monday, :friday).day_of_week(monday: [1])
+      expect(schedule.first(4)).to eq([
+        Time.utc(2025, 1, 3, 9),
+        Time.utc(2025, 1, 6, 9),
+        Time.utc(2025, 1, 10, 9),
+        Time.utc(2025, 1, 17, 9)
+      ])
+    end
+
     it "should be able to parse a .day_of_month rule" do
       rule = IceCube::Rule.from_ical("FREQ=DAILY;BYMONTHDAY=23")
       expect(rule).to eq(IceCube::Rule.daily.day_of_month(23))
