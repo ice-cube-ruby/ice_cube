@@ -135,8 +135,23 @@ module IceCube
 
     def finds_acceptable_time?(names)
       names.all? do |type|
-        validation_accepts_or_updates_time?(@validations[type])
+        validations = (type == :day_of_week) ? weekday_validations : @validations[type]
+        validation_accepts_or_updates_time?(validations)
       end
+    end
+
+    # The days of the week and the nth days of the week are alternatives, as
+    # in BYDAY=MO,-1FR (every Monday and the last Friday, RFC 5545 section
+    # 3.3.10), so a time needs to match only one of them. A day of the week
+    # that also has an nth day of the week is narrowed to it, as in to_ical.
+    def weekday_validations
+      nth_days = @validations[:day_of_week]
+      return nth_days unless @validations.key?(:day)
+
+      days = @validations[:day].reject do |day|
+        nth_days.any? { |nth_day| nth_day.day == day.day }
+      end
+      nth_days + days
     end
 
     def find_acceptable_time_before(boundary)
@@ -191,7 +206,10 @@ module IceCube
     end
 
     def validation_names
-      VALIDATION_ORDER & @validations.keys
+      names = VALIDATION_ORDER & @validations.keys
+      # Checked together with the nth days of the week (weekday_validations)
+      names.delete(:day) if @validations.key?(:day_of_week)
+      names
     end
 
     def verify_alignment(value, freq, rule_part)
