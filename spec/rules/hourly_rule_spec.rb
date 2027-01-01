@@ -75,6 +75,33 @@ module IceCube
       expect(schedule.first(2)).to eq [t0 + 9 * ONE_HOUR, t0 + 14 * ONE_HOUR]
     end
 
+    it "finds occurrences from any opening time with interval and hour_of_day" do
+      t0 = Time.utc(2017, 1, 1, 14)
+      schedule = IceCube::Schedule.new(t0)
+      schedule.rrule IceCube::Rule.hourly(2).hour_of_day(22)
+
+      expect(schedule.next_occurrence(Time.utc(2017, 1, 3, 9))).to eq Time.utc(2017, 1, 3, 22)
+      expect(schedule.next_occurrence(Time.utc(2017, 1, 3, 23))).to eq Time.utc(2017, 1, 4, 22)
+      expect(schedule.previous_occurrence(Time.utc(2017, 1, 5, 22))).to eq Time.utc(2017, 1, 4, 22)
+    end
+
+    it "keeps the phase of an interval that does not divide a day" do
+      t0 = Time.utc(2017, 1, 1, 20)
+      schedule = IceCube::Schedule.new(t0)
+      schedule.rrule IceCube::Rule.hourly(5).hour_of_day(5, 10)
+
+      expect(schedule.occurrences_between(Time.utc(2017, 1, 4), Time.utc(2017, 1, 9)))
+        .to eq [Time.utc(2017, 1, 7, 5), Time.utc(2017, 1, 7, 10)]
+    end
+
+    it "keeps later hours of the first day with interval and hour_of_day" do
+      t0 = Time.utc(2017, 1, 1, 14, 30)
+      schedule = IceCube::Schedule.new(t0)
+      schedule.rrule IceCube::Rule.hourly(4).hour_of_day(1, 9, 17)
+
+      expect(schedule.first(2)).to eq [Time.utc(2017, 1, 1, 17, 30), Time.utc(2017, 1, 2, 1, 30)]
+    end
+
     it "should realign to the first hour_of_day without interval" do
       t0 = Time.utc(2017, 1, 1, 20, 30, 40)
       schedule = IceCube::Schedule.new(t0)

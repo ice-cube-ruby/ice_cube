@@ -22,8 +22,10 @@ module IceCube
       first_hour = Array(validations[:hour_of_day]).min_by(&:value)
       time = TimeUtil::TimeWrapper.new(start_time, true)
       if freq > 1 && base_interval_validation.type == :hour
-        offset = first_hour.validate(opening_time, start_time)
-        time.add(:hour, offset - freq)
+        # Count from the schedule's start, whatever time the query opens at, and
+        # stay within one interval of it to keep the other hours of the first day.
+        offset = first_hour.validate(start_time, start_time)
+        time.add(:hour, offset % freq - freq)
       else
         time.hour = first_hour.value
       end
