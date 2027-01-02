@@ -435,11 +435,14 @@ module IceCube
       ((date >> month_distance) - date).to_i
     end
 
+    # Returns the number of hours by which the UTC offset increased over a
+    # forward DST transition within the past hour, or nil when there was none.
+    # This works for transitions of any size (e.g. 30 minutes or 2 hours)
+    # without truncating fractional hours.
     def self.dst_change(time)
       one_hour_ago = time - ONE_HOUR
-      if time.dst? ^ one_hour_ago.dst?
-        (time.utc_offset - one_hour_ago.utc_offset) / ONE_HOUR
-      end
+      offset_change = time.utc_offset - one_hour_ago.utc_offset
+      offset_change / 3600.0 if offset_change > 0
     end
 
     # Handle discrepancies between various time types

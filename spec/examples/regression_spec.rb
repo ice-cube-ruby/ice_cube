@@ -216,6 +216,64 @@ module IceCube
           ])
         end
 
+        it "should keep a weekly Sunday occurrence over a 30-minute DST gap in Australia/Lord_Howe [#598]" do
+          Time.zone = "Australia/Lord_Howe"
+          start = Time.zone.local(2022, 9, 25, 2, 15)
+          schedule = Schedule.new(start) { |s| s.rrule Rule.weekly.day(:sunday) }
+          # 02:15 doesn't exist on Sunday 2 October, so it moves forward past the gap.
+          moved = Time.zone.local(2022, 10, 2, 2, 15)
+          expected = [start, moved, Time.zone.local(2022, 10, 9, 2, 15)]
+
+          expect(schedule.next_occurrences(3, Time.zone.local(2022, 9, 24))).to eq(expected)
+          expect(schedule.occurrences_between(Time.zone.local(2022, 9, 25), Time.zone.local(2022, 10, 10))).to eq(expected)
+        end
+
+        it "should pick the Sunday moved over a 30-minute DST gap with by_set_pos(1) in Australia/Lord_Howe [#598]" do
+          Time.zone = "Australia/Lord_Howe"
+          start = Time.zone.local(2022, 9, 25, 2, 15)
+          schedule = Schedule.new(start) { |s| s.rrule Rule.weekly.day(:sunday, :monday).by_set_pos(1) }
+          moved = Time.zone.local(2022, 10, 2, 2, 15)
+          expected = [start, moved, Time.zone.local(2022, 10, 9, 2, 15)]
+
+          expect(schedule.first(3)).to eq(expected)
+          expect(schedule.occurrences_between(Time.zone.local(2022, 9, 25), Time.zone.local(2022, 10, 10))).to eq(expected)
+        end
+
+        it "should keep daily and weekly rules over a 30-minute DST gap in Australia/Lord_Howe [#598]" do
+          Time.zone = "Australia/Lord_Howe"
+          start = Time.zone.local(2022, 9, 25, 2, 15)
+          moved = Time.zone.local(2022, 10, 2, 2, 15)
+
+          daily = Schedule.new(start) { |s| s.rrule Rule.daily }
+          expect(daily.first(8).last).to eq(moved)
+
+          weekly = Schedule.new(start) { |s| s.rrule Rule.weekly }
+          expect(weekly.first(2)).to eq([start, moved])
+        end
+
+        it "should keep a weekly Sunday occurrence over a 2-hour DST gap in Antarctica/Troll [#598]" do
+          Time.zone = "Antarctica/Troll"
+          start = Time.zone.local(2022, 3, 20, 2, 30)
+          schedule = Schedule.new(start) { |s| s.rrule Rule.weekly.day(:sunday) }
+          moved = Time.zone.local(2022, 3, 27, 2, 30)
+          expected = [start, moved, Time.zone.local(2022, 4, 3, 2, 30)]
+
+          expect(schedule.first(3)).to eq(expected)
+          expect(schedule.occurrences_between(Time.zone.local(2022, 3, 20), Time.zone.local(2022, 4, 4))).to eq(expected)
+        end
+
+        it "should move a 01:30 weekly occurrence over a 2-hour DST gap to 03:30 in Antarctica/Troll [#598]" do
+          Time.zone = "Antarctica/Troll"
+          start = Time.zone.local(2022, 3, 20, 1, 30)
+          schedule = Schedule.new(start) { |s| s.rrule Rule.weekly.day(:sunday) }
+
+          expect(schedule.first(3)).to eq([
+            start,
+            Time.zone.local(2022, 3, 27, 3, 30),
+            Time.zone.local(2022, 4, 3, 1, 30)
+          ])
+        end
+
         it "should exclude a date from a weekly schedule [#55]" do
           Time.zone = "Eastern Time (US & Canada)"
           t0 = Time.zone.local(2011, 12, 27, 14)
