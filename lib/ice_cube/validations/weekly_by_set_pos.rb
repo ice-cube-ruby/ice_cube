@@ -69,6 +69,11 @@ module IceCube
 
       def build_ical(builder)
         builder["BYSETPOS"] << by_set_pos
+        # The week start decides which days share a set. The interval writes
+        # WKST unless it is 1, so write it here in that case.
+        if rule.base_interval_validation.interval == 1
+          builder["WKST"] << rule.week_start.to_s.upcase[0..1]
+        end
       end
 
       nil
